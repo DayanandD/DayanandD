@@ -2,7 +2,7 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="./output/profile-header-dark.svg" />
     <source media="(prefers-color-scheme: light)" srcset="./output/profile-header.svg" />
-    <img alt="DAYANAND DONGARE — BUILD. BREAK. ENGINEER." src="./output/profile-header-dark.svg" width="100%" />
+    <img alt="DAYANAND DONGARE â€” BUILD. BREAK. ENGINEER." src="./output/profile-header-dark.svg" width="100%" />
   </picture>
 </p>
 
@@ -10,7 +10,7 @@
 
 ```text
 $ whoami
-Dayanand Dongare (@DayanandD) — Software Engineer · 5+ Years Experience · Ahmedabad, India
+Dayanand Dongare (@DayanandD) â€” Software Engineer Â· 5+ Years Experience Â· Ahmedabad, India
 Focus: Backend & Full Stack Development (C#, .NET, ASP.NET Core, EF Core, PostgreSQL, React, TypeScript)
 ```
 
@@ -30,7 +30,7 @@ Every active contribution day extrudes into a cyberpunk tower scaled by commit v
 
 ---
 
-## 04. Hungry Fish — Canal Patrol
+## 04. Hungry Fish â€” Canal Patrol
 
 A robotic crimson-and-obsidian fish patrols the city canals, consuming zero-contribution markers while leaving active contribution buildings untouched.
 
@@ -60,7 +60,7 @@ A robotic crimson-and-obsidian fish patrols the city canals, consuming zero-cont
 
 | Repository | Stack | Verified Description |
 | :--- | :--- | :--- |
-| [**.NetCleanArchDapper**](https://github.com/DayanandD/.NetCleanArchDapper) | `C#` · `.NET` · `Dapper` | Modular, maintainable, high-performance backend template built using .NET Clean Architecture principles and Dapper ORM. |
+| [**.NetCleanArchDapper**](https://github.com/DayanandD/.NetCleanArchDapper) | `C#` Â· `.NET` Â· `Dapper` | Modular, maintainable, high-performance backend template built using .NET Clean Architecture principles and Dapper ORM. |
 | [**JobPilot**](https://github.com/DayanandD/JobPilot) | `TypeScript` | Job-search workflow repository (`DayanandD/JobPilot`). |
 | [**MatrubhashaAI**](https://github.com/DayanandD/MatrubhashaAI) | `AI` | AI application that translates a provided blog link into the selected language. |
 | [**21skillup**](https://github.com/DayanandD/21skillup) | `TypeScript` | Skill-building web repository (`DayanandD/21skillup`). |
@@ -77,3 +77,4 @@ A robotic crimson-and-obsidian fish patrols the city canals, consuming zero-cont
 <p align="center">
   <sub>Regenerated daily at 09:00 AM IST via <a href="./.github/workflows/update-living-city.yml">GitHub Actions</a>.</sub>
 </p>
+<!-- living-city-profile -->
