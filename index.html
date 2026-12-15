@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>GitHub Living City · @DayanandD</title>
+    <link rel="stylesheet" href="/src/styles.css" />
+  </head>
+  <body data-theme="night">
+    <div id="app">
+      <canvas id="city-canvas" aria-label="Interactive 3D GitHub Living City"></canvas>
+
+      <header class="hud-top">
+        <div class="brand">
+          <span class="brand-dot"></span>
+          <div>
+            <h1>GitHub Living City</h1>
+            <p id="profile-subtitle">@DayanandD · Loading telemetry...</p>
+          </div>
+        </div>
+
+        <div class="controls">
+          <button id="btn-theme" class="btn" type="button" title="Toggle Day / Night theme">
+            ☀️ Day Mode
+          </button>
+          <button id="btn-replay-city" class="btn" type="button" title="Replay progressive city build">
+            🏙️ Replay Build
+          </button>
+          <button id="btn-reset-fish" class="btn" type="button" title="Reset hungry fish tour">
+            🐟 Reset Fish
+          </button>
+          <button id="btn-readme-preview" class="btn btn-primary" type="button">
+            📄 README Preview
+          </button>
+        </div>
+      </header>
+
+      <aside class="hud-stats" aria-label="Contribution telemetry">
+        <div class="stat-card">
+          <span class="stat-label">Contributions</span>
+          <strong id="stat-total" class="stat-value">—</strong>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">Current Streak</span>
+          <strong id="stat-streak" class="stat-value">—</strong>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">Empty Days Eaten</span>
+          <strong id="stat-fish" class="stat-value stat-accent">0 / 0</strong>
+        </div>
+        <div class="stat-card hide-mobile">
+          <span class="stat-label">Fish Target</span>
+          <strong id="stat-fish-date" class="stat-value">—</strong>
+        </div>
+      </aside>
+
+      <footer class="hud-hint">
+        <span>Drag to orbit · Scroll to zoom · Hover any building or empty plot for date &amp; count</span>
+      </footer>
+
+      <div id="tooltip" class="tooltip hidden" role="status" aria-live="polite"></div>
+
+      <div id="readme-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="readme-modal-title">
+        <div class="modal-backdrop" id="modal-backdrop"></div>
+        <div class="modal-card">
+          <div class="modal-header">
+            <div>
+              <h2 id="readme-modal-title">GitHub Profile README Preview</h2>
+              <p>Live preview of generated assets in <code>output/</code></p>
+            </div>
+            <div class="modal-actions">
+              <button id="btn-gh-theme" class="btn" type="button">GitHub Dark / Light</button>
+              <button id="btn-close-modal" class="btn" type="button">✕ Close</button>
+            </div>
+          </div>
+          <div id="readme-preview-body" class="readme-body" data-gh-theme="dark">
+            <div class="gh-markdown">
+              <img id="preview-header-img" src="/output/profile-header-dark.svg" alt="DAYANAND DONGARE Header" />
+              <p>
+                <strong>Software Engineer | 5+ Years Experience</strong> · Backend &amp; Full Stack Development
+                (C#, .NET, ASP.NET Core, EF Core, PostgreSQL, React, TypeScript, REST APIs)
+              </p>
+
+              <h3>03. 3D Living Contribution City</h3>
+              <img id="preview-city-img" src="/output/living-city-dark.svg" alt="DAYANAND.D Living City" />
+
+              <h3>04. Hungry Fish — Canal Patrol</h3>
+              <img src="/output/hungry-fish.gif" alt="Hungry Fish Animation" />
+
+              <h3>05. GitHub Contribution Telemetry</h3>
+              <img src="/output/contribution-summary.svg" alt="Contribution Summary" />
+
+              <h3>06. Technology Arsenal</h3>
+              <img src="/output/tech-arsenal.svg" alt="Technology Arsenal" />
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

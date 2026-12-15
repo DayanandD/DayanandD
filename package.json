@@ -1,0 +1,28 @@
+{
+  "name": "github-living-profile",
+  "version": "1.0.0",
+  "private": true,
+  "description": "GitHub Living City — 3D isometric contribution city & hungry fish profile visualization for DayanandD",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "generate": "tsx src/cli/generate.ts",
+    "test": "tsx --test src/__tests__/*.test.ts",
+    "verify": "tsx src/cli/verify.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@resvg/resvg-js": "^2.6.2",
+    "gifenc": "^1.0.3",
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.170.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.3"
+  }
+}
