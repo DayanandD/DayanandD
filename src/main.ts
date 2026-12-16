@@ -1,42 +1,54 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { buildLivingCity } from './city/cityBuilder.ts';
+import { ISOMETRIC_CAMERA_DIRECTION } from './city/projection.ts';
 import { buildCitySceneModel } from './city/sceneModel.ts';
 import { CITY_THEMES } from './city/themes.ts';
-import { HungryFishController } from './fish/fishController.ts';
-import { freezeCalendarData, generateSampleContributionData } from './github/sampleData.ts';
+import { validateContributionData } from './github/validation.ts';
+import { createPursuitActors } from './pursuit/pursuitActors.ts';
+import { LOOP_SECONDS, theftScheduleFor } from './pursuit/timeline.ts';
 import type { ContributionCalendarData, ContributionDay, ThemeMode } from './types.ts';
 
-async function loadData(): Promise<ContributionCalendarData> {
-  try {
-    const res = await fetch('/contributions.json');
-    if (res.ok) {
-      const raw = (await res.json()) as ContributionCalendarData;
-      return freezeCalendarData({
-        ...raw,
-        days: [...raw.days],
-      });
-    }
-  } catch {
-    // Fall back to deterministic sample data
+async function loadRealContributionData(): Promise<ContributionCalendarData> {
+  const res = await fetch('/contributions.json');
+  if (!res.ok) {
+    throw new Error(`Failed to load /contributions.json (HTTP ${res.status}). Run "npm run generate -- --from-file public/contributions.json" first.`);
   }
-  return generateSampleContributionData('DayanandD');
+  const raw = (await res.json()) as ContributionCalendarData;
+  const frozen = Object.freeze({
+    ...raw,
+    days: Object.freeze(raw.days.map((d) => Object.freeze({ ...d }))),
+  });
+  validateContributionData(frozen);
+  return frozen;
 }
 
 async function bootstrap(): Promise<void> {
-  const data = await loadData();
+  const errorBanner = document.getElementById('error-banner') as HTMLDivElement;
+
+  let data: ContributionCalendarData;
+  try {
+    data = await loadRealContributionData();
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    errorBanner.textContent = msg;
+    errorBanner.classList.remove('hidden');
+    return;
+  }
+
   const sceneModel = buildCitySceneModel(data);
+  const theftSchedule = theftScheduleFor(sceneModel.plots, sceneModel.pursuitLoop);
 
   const canvas = document.getElementById('city-canvas') as HTMLCanvasElement;
   const tooltipEl = document.getElementById('tooltip') as HTMLDivElement;
   const subtitleEl = document.getElementById('profile-subtitle') as HTMLParagraphElement;
   const statTotalEl = document.getElementById('stat-total') as HTMLElement;
   const statStreakEl = document.getElementById('stat-streak') as HTMLElement;
-  const statFishEl = document.getElementById('stat-fish') as HTMLElement;
-  const statFishDateEl = document.getElementById('stat-fish-date') as HTMLElement;
+  const statEmptyEl = document.getElementById('stat-empty') as HTMLElement;
+  const lockBadgeEl = document.getElementById('lock-badge') as HTMLElement;
+  const heatFillEl = document.getElementById('heat-fill') as HTMLElement;
   const btnTheme = document.getElementById('btn-theme') as HTMLButtonElement;
-  const btnReplayCity = document.getElementById('btn-replay-city') as HTMLButtonElement;
-  const btnResetFish = document.getElementById('btn-reset-fish') as HTMLButtonElement;
+  const btnResetCam = document.getElementById('btn-reset-cam') as HTMLButtonElement;
   const btnReadmePreview = document.getElementById('btn-readme-preview') as HTMLButtonElement;
   const readmeModal = document.getElementById('readme-modal') as HTMLDivElement;
   const modalBackdrop = document.getElementById('modal-backdrop') as HTMLDivElement;
@@ -46,9 +58,10 @@ async function bootstrap(): Promise<void> {
   const previewCityImg = document.getElementById('preview-city-img') as HTMLImageElement;
   const previewHeaderImg = document.getElementById('preview-header-img') as HTMLImageElement | null;
 
-  subtitleEl.textContent = `@${data.username} · ${data.source} (${data.days.length} days, ${sceneModel.totalWeeks}w)`;
+  subtitleEl.textContent = `@${data.username} · ${data.source} · ${data.days.length} days · ${sceneModel.totalWeeks}w`;
   statTotalEl.textContent = data.actualContributionCount.toLocaleString();
   statStreakEl.textContent = `${data.currentStreak}d`;
+  statEmptyEl.textContent = `${data.emptyContributionDaysCount} days`;
 
   let currentTheme: ThemeMode = 'night';
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -60,55 +73,64 @@ async function bootstrap(): Promise<void> {
   const scene = new THREE.Scene();
   const initialPalette = CITY_THEMES[currentTheme];
   scene.background = new THREE.Color(initialPalette.background);
-  scene.fog = new THREE.FogExp2(initialPalette.fogColor, 0.0085);
+  scene.fog = new THREE.FogExp2(initialPalette.fogColor, 0.008);
 
-  const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.1, 300);
-  camera.position.set(34, 28, 38);
+  // True isometric orthographic camera on (1, 1, 1) diagonal
+  const frustumHalfH = 18;
+  const aspect = window.innerWidth / window.innerHeight;
+  const camera = new THREE.OrthographicCamera(
+    -frustumHalfH * aspect,
+    frustumHalfH * aspect,
+    frustumHalfH,
+    -frustumHalfH,
+    0.1,
+    250
+  );
+  const camDist = 48;
+  camera.position.set(
+    ISOMETRIC_CAMERA_DIRECTION.x * camDist,
+    ISOMETRIC_CAMERA_DIRECTION.y * camDist,
+    ISOMETRIC_CAMERA_DIRECTION.z * camDist
+  );
 
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
   controls.dampingFactor = 0.06;
   controls.maxPolarAngle = Math.PI / 2.15;
-  controls.minDistance = 14;
-  controls.maxDistance = 95;
-  controls.target.set(0, 1.2, 0);
+  controls.minZoom = 0.45;
+  controls.maxZoom = 3.2;
+  controls.target.set(0, 1.0, 0);
 
   const ambientLight = new THREE.AmbientLight(initialPalette.ambientColor, initialPalette.ambientIntensity);
   scene.add(ambientLight);
 
-  const hemiLight = new THREE.HemisphereLight(initialPalette.hemiSky, initialPalette.hemiGround, 0.7);
+  const hemiLight = new THREE.HemisphereLight(initialPalette.hemiSky, initialPalette.hemiGround, 0.75);
   scene.add(hemiLight);
 
   const sunLight = new THREE.DirectionalLight(initialPalette.sunColor, initialPalette.sunIntensity);
-  sunLight.position.set(28, 42, 24);
+  sunLight.position.set(26, 44, 20);
   sunLight.castShadow = true;
   sunLight.shadow.mapSize.set(2048, 2048);
   sunLight.shadow.camera.near = 5;
   sunLight.shadow.camera.far = 130;
-  sunLight.shadow.camera.left = -45;
-  sunLight.shadow.camera.right = 45;
-  sunLight.shadow.camera.top = 25;
-  sunLight.shadow.camera.bottom = -25;
+  sunLight.shadow.camera.left = -35;
+  sunLight.shadow.camera.right = 35;
+  sunLight.shadow.camera.top = 35;
+  sunLight.shadow.camera.bottom = -35;
   scene.add(sunLight);
 
   const city = buildLivingCity(sceneModel, currentTheme);
   scene.add(city.root);
 
-  const fish = new HungryFishController(sceneModel.fishRoute, (progress) => {
-    statFishEl.textContent = `${progress.eatenCount} / ${progress.totalEmptyDays}`;
-    statFishDateEl.textContent = progress.completed
-      ? 'All Eaten!'
-      : progress.currentDate ?? '—';
-  });
-  scene.add(fish.rig.root);
-  scene.add(fish.effects.group);
+  const pursuit = createPursuitActors(sceneModel);
+  scene.add(pursuit.group);
 
   const setTheme = (mode: ThemeMode) => {
     currentTheme = mode;
     document.body.setAttribute('data-theme', mode);
     const p = CITY_THEMES[mode];
     scene.background = new THREE.Color(p.background);
-    scene.fog = new THREE.FogExp2(p.fogColor, 0.0085);
+    scene.fog = new THREE.FogExp2(p.fogColor, 0.008);
     ambientLight.color.set(p.ambientColor);
     ambientLight.intensity = p.ambientIntensity;
     hemiLight.color.set(p.hemiSky);
@@ -116,23 +138,23 @@ async function bootstrap(): Promise<void> {
     sunLight.color.set(p.sunColor);
     sunLight.intensity = p.sunIntensity;
     city.applyTheme(mode);
-    btnTheme.textContent = mode === 'night' ? '☀️ Day Mode' : '🌙 Night Mode';
+    btnTheme.textContent = mode === 'night' ? 'Day Mode' : 'Night Mode';
   };
 
   btnTheme.addEventListener('click', () => {
     setTheme(currentTheme === 'night' ? 'day' : 'night');
   });
 
-  let buildStartTime = performance.now() / 1000;
-  let buildComplete = false;
-
-  btnReplayCity.addEventListener('click', () => {
-    buildStartTime = performance.now() / 1000;
-    buildComplete = false;
-  });
-
-  btnResetFish.addEventListener('click', () => {
-    fish.reset();
+  btnResetCam.addEventListener('click', () => {
+    camera.position.set(
+      ISOMETRIC_CAMERA_DIRECTION.x * camDist,
+      ISOMETRIC_CAMERA_DIRECTION.y * camDist,
+      ISOMETRIC_CAMERA_DIRECTION.z * camDist
+    );
+    camera.zoom = 1;
+    camera.updateProjectionMatrix();
+    controls.target.set(0, 1.0, 0);
+    controls.update();
   });
 
   const openModal = () => readmeModal.classList.remove('hidden');
@@ -154,7 +176,7 @@ async function bootstrap(): Promise<void> {
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
 
-  window.addEventListener('pointermove', (event) => {
+  const onPointerMove = (event: PointerEvent) => {
     if (!readmeModal.classList.contains('hidden')) {
       tooltipEl.classList.add('hidden');
       return;
@@ -176,30 +198,47 @@ async function bootstrap(): Promise<void> {
       }
     }
     tooltipEl.classList.add('hidden');
-  });
+  };
+  window.addEventListener('pointermove', onPointerMove);
 
-  window.addEventListener('resize', () => {
-    camera.aspect = window.innerWidth / window.innerHeight;
+  const onResize = () => {
+    const a = window.innerWidth / window.innerHeight;
+    camera.left = -frustumHalfH * a;
+    camera.right = frustumHalfH * a;
+    camera.top = frustumHalfH;
+    camera.bottom = -frustumHalfH;
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight);
-  });
+  };
+  window.addEventListener('resize', onResize);
 
-  let lastTime = performance.now() / 1000;
+  let rafId = 0;
+  const startMs = performance.now();
+
   const tick = () => {
-    requestAnimationFrame(tick);
-    const now = performance.now() / 1000;
-    const dt = Math.min(0.05, now - lastTime);
-    lastTime = now;
+    rafId = requestAnimationFrame(tick);
+    const t = ((performance.now() - startMs) / 1000) % LOOP_SECONDS;
 
-    if (!buildComplete) {
-      buildComplete = city.updateBuildAnimation(now - buildStartTime);
-    }
-    city.updateEnvironment(now, fish.getConsumedMarkers());
-    fish.update(dt, now);
+    city.updateEmptyMarkers(t, theftSchedule);
+    const searchlight = pursuit.update(t);
+    lockBadgeEl.classList.toggle('hidden', !searchlight.locked);
+    heatFillEl.style.width = searchlight.locked ? '95%' : '62%';
+
     controls.update();
     renderer.render(scene, camera);
   };
   tick();
+
+  const cleanup = () => {
+    cancelAnimationFrame(rafId);
+    window.removeEventListener('pointermove', onPointerMove);
+    window.removeEventListener('resize', onResize);
+    city.dispose();
+    pursuit.dispose();
+    controls.dispose();
+    renderer.dispose();
+  };
+  window.addEventListener('beforeunload', cleanup);
 }
 
 bootstrap();

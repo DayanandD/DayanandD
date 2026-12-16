@@ -1,22 +1,27 @@
-name: Update GitHub Living City
+name: Update Living City & Deploy Pages
 
 on:
   schedule:
-    # 09:00 AM IST (UTC+5:30) == 03:30 UTC daily
-    - cron: '30 3 * * *'
+    # 06:00 AM IST (UTC+5:30) == 00:30 UTC daily
+    - cron: '30 0 * * *'
   workflow_dispatch:
 
 permissions:
   contents: write
+  pages: write
+  id-token: write
 
 concurrency:
   group: update-living-city-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  regenerate-living-city:
-    name: Fetch Contributions & Regenerate Assets
+  build-and-update:
+    name: Validate, Generate Assets & Build
     runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
 
     steps:
       - name: Checkout repository
@@ -31,29 +36,43 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Generate Living City SVG & Fish GIF assets
+      - name: TypeScript typecheck
+        run: npx tsc --noEmit
+
+      - name: Run automated tests
+        run: npm test
+
+      - name: Fetch live GitHub data and generate assets into staging
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_USERNAME: ${{ github.repository_owner }}
         run: |
           set -euo pipefail
           npm run generate
-
-      - name: Verify generated assets and run unit tests
-        run: |
           npm run verify
-          npm test
+
+      - name: Build GitHub Pages bundle
+        run: npm run build
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
 
       - name: Commit and push updated assets if changed
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-          if [ -z "$(git status --porcelain output/ public/contributions.json)" ]; then
+          if [ -z "$(git status --porcelain output/ public/contributions.json public/repo-stats.json)" ]; then
             echo "No changes detected in generated assets. Skipping commit."
             exit 0
           fi
 
-          git add output/ public/contributions.json
-          git commit -m "chore(living-city): update 3D city & fish assets [skip ci]"
+          git add output/ public/contributions.json public/repo-stats.json
+          git commit -m "chore(midnight-pursuit): update city & pursuit assets [skip ci]"
           git push origin "HEAD:${{ github.ref_name }}"

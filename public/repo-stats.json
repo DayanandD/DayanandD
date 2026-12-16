@@ -1,0 +1,49 @@
+{
+  "username": "DayanandD",
+  "publicRepoCount": 39,
+  "languages": [
+    {
+      "name": "HTML",
+      "count": 11,
+      "percentage": 34.4,
+      "color": "#EF3340"
+    },
+    {
+      "name": "CSS",
+      "count": 7,
+      "percentage": 21.9,
+      "color": "#00E5FF"
+    },
+    {
+      "name": "JavaScript",
+      "count": 6,
+      "percentage": 18.8,
+      "color": "#F59E0B"
+    },
+    {
+      "name": "TypeScript",
+      "count": 5,
+      "percentage": 15.6,
+      "color": "#3B82F6"
+    },
+    {
+      "name": "C#",
+      "count": 1,
+      "percentage": 3.1,
+      "color": "#8B5CF6"
+    },
+    {
+      "name": "Java",
+      "count": 1,
+      "percentage": 3.1,
+      "color": "#F97316"
+    },
+    {
+      "name": "SCSS",
+      "count": 1,
+      "percentage": 3.1,
+      "color": "#EC4899"
+    }
+  ],
+  "source": "github-rest"
+}

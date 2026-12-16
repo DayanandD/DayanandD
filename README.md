@@ -2,56 +2,61 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="./output/profile-header-dark.svg" />
     <source media="(prefers-color-scheme: light)" srcset="./output/profile-header.svg" />
-    <img alt="DAYANAND DONGARE â€” BUILD. BREAK. ENGINEER." src="./output/profile-header-dark.svg" width="100%" />
+    <img alt="Dayanand Dongare — Software Engineer | Backend and Full-Stack Development" src="./output/profile-header-dark.svg" width="100%" />
   </picture>
 </p>
 
 ## 02. About
 
 ```text
-$ whoami
-Dayanand Dongare (@DayanandD) â€” Software Engineer Â· 5+ Years Experience Â· Ahmedabad, India
-Focus: Backend & Full Stack Development (C#, .NET, ASP.NET Core, EF Core, PostgreSQL, React, TypeScript)
+$ git log --oneline -n 3
+* feat(profile): Midnight Pursuit 3D contribution city for @DayanandD
+* feat(backend): .NET Clean Architecture + Dapper & Spring Boot REST APIs
+* init(dev): Software Engineer | Backend & Full-Stack Development · Ahmedabad, India
 ```
 
 ---
 
-## 03. 3D Living Contribution City
+## 03. Living Contribution City
 
-Every active contribution day extrudes into a cyberpunk tower scaled by commit volume and illuminated in crimson, violet, and cyan. Zero-contribution days remain tidal plots.
+Every active contribution day maps to a 3D isometric building across four chronological districts separated by a central canal cross and bridges.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="./output/living-city-dark.svg" />
     <source media="(prefers-color-scheme: light)" srcset="./output/living-city-light.svg" />
-    <img alt="DAYANAND.D Cyberpunk Living City" src="./output/living-city-dark.svg" width="100%" />
+    <img alt="DAYANAND.D Living Contribution City" src="./output/living-city-dark.svg" width="100%" />
   </picture>
 </p>
 
----
-
-## 04. Hungry Fish â€” Canal Patrol
-
-A robotic crimson-and-obsidian fish patrols the city canals, consuming zero-contribution markers while leaving active contribution buildings untouched.
-
 <p align="center">
-  <img alt="Hungry Fish Robotic Koi Animation" src="./output/hungry-fish.gif" width="100%" />
+  <a href="https://dayanandd.github.io/DayanandD/"><strong>Open the live 3D city</strong></a>
 </p>
 
 ---
 
-## 05. GitHub Contribution Telemetry
+## 04. Midnight Pursuit
+
+A neon pursuit loops across the city road circuit while a helicopter searchlight tracks the getaway car. Visual effect only; contribution data remains unchanged.
 
 <p align="center">
-  <img alt="GitHub Contribution Summary" src="./output/contribution-summary.svg" width="100%" />
+  <img alt="Midnight Pursuit City Animation" src="./output/pursuit.gif" width="100%" />
 </p>
 
 ---
 
-## 06. Technology Arsenal
+## 05. Telemetry & Language Breakdown
 
 <p align="center">
-  <img alt="Technology Arsenal" src="./output/tech-arsenal.svg" width="100%" />
+  <img alt="GitHub Contribution Summary and Top Languages" src="./output/contribution-summary.svg" width="100%" />
+</p>
+
+---
+
+## 06. Tech Arsenal
+
+<p align="center">
+  <img alt="Technology Stack" src="./output/tech-arsenal.svg" width="100%" />
 </p>
 
 ---
@@ -60,21 +65,20 @@ A robotic crimson-and-obsidian fish patrols the city canals, consuming zero-cont
 
 | Repository | Stack | Verified Description |
 | :--- | :--- | :--- |
-| [**.NetCleanArchDapper**](https://github.com/DayanandD/.NetCleanArchDapper) | `C#` Â· `.NET` Â· `Dapper` | Modular, maintainable, high-performance backend template built using .NET Clean Architecture principles and Dapper ORM. |
-| [**JobPilot**](https://github.com/DayanandD/JobPilot) | `TypeScript` | Job-search workflow repository (`DayanandD/JobPilot`). |
+| [**.NetCleanArchDapper**](https://github.com/DayanandD/.NetCleanArchDapper) | `C#` · `.NET` · `Dapper` | Modular, maintainable, high-performance backend template built using .NET Clean Architecture principles and Dapper ORM. |
+| [**AI_Learning_Platform**](https://github.com/DayanandD/AI_Learning_Platform) | `Java` · `Spring Boot` · `PostgreSQL` | Spring Boot 3.x REST API with PostgreSQL, JPA/Hibernate, Swagger documentation, and JWT authentication. |
 | [**MatrubhashaAI**](https://github.com/DayanandD/MatrubhashaAI) | `AI` | AI application that translates a provided blog link into the selected language. |
-| [**21skillup**](https://github.com/DayanandD/21skillup) | `TypeScript` | Skill-building web repository (`DayanandD/21skillup`). |
-| [**AI_Learning_Platform**](https://github.com/DayanandD/AI_Learning_Platform) | `Java` | Java-based AI learning platform repository (`DayanandD/AI_Learning_Platform`). |
-| [**gemini-clone**](https://github.com/DayanandD/gemini-clone) | `JavaScript` | Gemini-inspired conversational web interface (`DayanandD/gemini-clone`). |
+| [**JobPilot**](https://github.com/DayanandD/JobPilot) | `TypeScript` · `React` · `Vite` | React + TypeScript application using Zustand, Zod, Tailwind CSS, `pdfjs-dist`, and `mammoth`. |
+| [**21skillup**](https://github.com/DayanandD/21skillup) | `TypeScript` | Full-stack application organized into `frontend/` and `backend/` modules. |
+| [**gemini-clone**](https://github.com/DayanandD/gemini-clone) | `JavaScript` · `React` · `Vite` | React + Vite web application integrating `@google/generative-ai`. |
 
 ---
 
 ## 08. Connect
 
 - **GitHub**: [https://github.com/DayanandD](https://github.com/DayanandD)
-- **Location**: Ahmedabad, India
+- **Live 3D City**: [https://dayanandd.github.io/DayanandD/](https://dayanandd.github.io/DayanandD/)
 
 <p align="center">
-  <sub>Regenerated daily at 09:00 AM IST via <a href="./.github/workflows/update-living-city.yml">GitHub Actions</a>.</sub>
+  <sub>Updated daily at 06:00 AM IST via <a href="./.github/workflows/update-living-city.yml">GitHub Actions</a>.</sub>
 </p>
-<!-- living-city-profile -->

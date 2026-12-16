@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { buildCitySceneModel, computeBuildingHeight } from '../city/sceneModel.ts';
-import { generateSampleContributionData } from '../github/sampleData.ts';
+import { validateContributionData } from '../github/validation.ts';
+import type { ContributionCalendarData } from '../types.ts';
 
 function assert(condition: boolean, message: string): void {
   if (!condition) {
@@ -10,13 +10,10 @@ function assert(condition: boolean, message: string): void {
 }
 
 function runChecks(): void {
-  const data = generateSampleContributionData('DayanandD');
-  const scene = buildCitySceneModel(data);
-
-  const sum = data.days.reduce((acc, d) => acc + d.count, 0);
-  assert(sum === data.actualContributionCount, `Total mismatch: ${sum} !== ${data.actualContributionCount}`);
-  assert(scene.emptyContributionDays.length === data.emptyContributionDaysCount, 'Empty day count mismatch');
-  assert(computeBuildingHeight(0, data.maxDailyCount) === 0, 'Zero-contribution day must have height 0');
+  const contribPath = resolve(process.cwd(), 'public/contributions.json');
+  assert(existsSync(contribPath), 'Missing public/contributions.json');
+  const data = JSON.parse(readFileSync(contribPath, 'utf8')) as ContributionCalendarData;
+  validateContributionData(data);
 
   const svgFiles = [
     'output/profile-header.svg',
@@ -31,26 +28,28 @@ function runChecks(): void {
     const p = resolve(process.cwd(), rel);
     assert(existsSync(p), `Missing ${rel}`);
     const size = statSync(p).size;
-    assert(size < 500 * 1024, `${rel} exceeds 500 KB budget (${size} bytes)`);
+    assert(size > 200 && size < 500 * 1024, `${rel} out of budget (${size} bytes)`);
     const content = readFileSync(p, 'utf8');
-    assert(content.startsWith('<svg ') && content.includes('</svg>'), `Invalid SVG structure in ${rel}`);
+    assert(content.startsWith('<svg ') && content.includes('</svg>'), `Invalid SVG in ${rel}`);
+    assert(!content.includes('<script') && !content.includes('<foreignObject'), `Unsafe tag in ${rel}`);
   }
 
-  const gifPath = resolve(process.cwd(), 'output/hungry-fish.gif');
-  assert(existsSync(gifPath), 'Missing output/hungry-fish.gif');
+  const gifPath = resolve(process.cwd(), 'output/pursuit.gif');
+  assert(existsSync(gifPath), 'Missing output/pursuit.gif');
   const gifSize = statSync(gifPath).size;
-  assert(gifSize > 10000 && gifSize < 2 * 1024 * 1024, `hungry-fish.gif out of budget (${gifSize} bytes)`);
-  const gifHeader = readFileSync(gifPath).subarray(0, 6).toString('ascii');
-  assert(gifHeader === 'GIF89a' || gifHeader === 'GIF87a', `Invalid GIF header: ${gifHeader}`);
+  assert(gifSize > 20000 && gifSize < 3 * 1024 * 1024, `pursuit.gif out of budget (${gifSize} bytes)`);
+  const gifBuf = readFileSync(gifPath);
+  const gifHeader = gifBuf.subarray(0, 6).toString('ascii');
+  assert(gifHeader === 'GIF89a', `Invalid GIF header: ${gifHeader}`);
+  assert(gifBuf.includes(Buffer.from('NETSCAPE2.0', 'ascii')), 'GIF missing NETSCAPE2.0 loop extension');
 
   console.log('ALL QA CHECKS PASSED:', {
+    source: data.source,
     days: data.days.length,
-    totalWeeks: scene.totalWeeks,
     actualContributionCount: data.actualContributionCount,
-    emptyContributionDaysCount: data.emptyContributionDaysCount,
+    emptyDays: data.emptyContributionDaysCount,
     svgAssets: svgFiles.length,
-    gifSizeBytes: gifSize,
-    gifHeader,
+    pursuitGifBytes: gifSize,
   });
 }
 

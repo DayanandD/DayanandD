@@ -1,56 +1,44 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="960" height="178" viewBox="0 0 960 178" role="img" aria-label="Technology Arsenal for Dayanand Dongare">
-  <rect width="960" height="178" rx="14" fill="#08090D" stroke="#1F2433" stroke-width="1.5"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="170" viewBox="0 0 960 170" role="img" aria-label="Technology Stack">
+  <rect width="960" height="170" rx="14" fill="#08090D" stroke="#1F2433" stroke-width="1.5"/>
   <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">
-    <text x="28" y="32" font-size="13" font-weight="700" fill="#EF3340">$ stack --arsenal</text>
-    <text x="932" y="32" text-anchor="end" font-size="11" fill="#A1A1AA">Backend · Full Stack · Verified Stack</text>
+    <text x="28" y="32" font-size="13" font-weight="700" fill="#EF3340">$ stack --ls</text>
+    <text x="932" y="32" text-anchor="end" font-size="11" fill="#A1A1AA">Core Stack &amp; Repository Languages</text>
   </g>
   
-    <rect x="28" y="52" width="212" height="34" rx="8" fill="#11131A" stroke="#1F2433" stroke-width="1.2"/>
-    <rect x="38" y="63" width="6" height="12" rx="2" fill="#EF3340"/>
-    <text x="54" y="74" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="600" fill="#F5F5F5">C#</text>
-    <text x="228" y="73" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" fill="#A1A1AA">backend</text>
-    <rect x="256" y="52" width="212" height="34" rx="8" fill="#11131A" stroke="#1F2433" stroke-width="1.2"/>
-    <rect x="266" y="63" width="6" height="12" rx="2" fill="#EF3340"/>
-    <text x="282" y="74" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="600" fill="#F5F5F5">.NET</text>
-    <text x="456" y="73" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" fill="#A1A1AA">backend</text>
-    <rect x="484" y="52" width="212" height="34" rx="8" fill="#11131A" stroke="#1F2433" stroke-width="1.2"/>
-    <rect x="494" y="63" width="6" height="12" rx="2" fill="#EF3340"/>
-    <text x="510" y="74" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="600" fill="#F5F5F5">ASP.NET Core</text>
-    <text x="684" y="73" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" fill="#A1A1AA">backend</text>
-    <rect x="712" y="52" width="212" height="34" rx="8" fill="#11131A" stroke="#1F2433" stroke-width="1.2"/>
-    <rect x="722" y="63" width="6" height="12" rx="2" fill="#EF3340"/>
-    <text x="738" y="74" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="600" fill="#F5F5F5">EF Core</text>
-    <text x="912" y="73" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" fill="#A1A1AA">backend</text>
-    <rect x="28" y="96" width="212" height="34" rx="8" fill="#11131A" stroke="#1F2433" stroke-width="1.2"/>
-    <rect x="38" y="107" width="6" height="12" rx="2" fill="#8B5CF6"/>
-    <text x="54" y="118" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="600" fill="#F5F5F5">PostgreSQL</text>
-    <text x="228" y="117" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" fill="#A1A1AA">data</text>
-    <rect x="256" y="96" width="212" height="34" rx="8" fill="#11131A" stroke="#1F2433" stroke-width="1.2"/>
-    <rect x="266" y="107" width="6" height="12" rx="2" fill="#00E5FF"/>
-    <text x="282" y="118" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="600" fill="#F5F5F5">React</text>
-    <text x="456" y="117" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" fill="#A1A1AA">frontend</text>
-    <rect x="484" y="96" width="212" height="34" rx="8" fill="#11131A" stroke="#1F2433" stroke-width="1.2"/>
-    <rect x="494" y="107" width="6" height="12" rx="2" fill="#00E5FF"/>
-    <text x="510" y="118" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="600" fill="#F5F5F5">TypeScript</text>
-    <text x="684" y="117" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" fill="#A1A1AA">frontend</text>
-    <rect x="712" y="96" width="212" height="34" rx="8" fill="#11131A" stroke="#1F2433" stroke-width="1.2"/>
-    <rect x="722" y="107" width="6" height="12" rx="2" fill="#00E5FF"/>
-    <text x="738" y="118" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="600" fill="#F5F5F5">JavaScript</text>
-    <text x="912" y="117" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" fill="#A1A1AA">frontend</text>
-    <rect x="28" y="140" width="212" height="34" rx="8" fill="#11131A" stroke="#1F2433" stroke-width="1.2"/>
-    <rect x="38" y="151" width="6" height="12" rx="2" fill="#EF3340"/>
-    <text x="54" y="162" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="600" fill="#F5F5F5">REST APIs</text>
-    <text x="228" y="161" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" fill="#A1A1AA">backend</text>
-    <rect x="256" y="140" width="212" height="34" rx="8" fill="#11131A" stroke="#1F2433" stroke-width="1.2"/>
-    <rect x="266" y="151" width="6" height="12" rx="2" fill="#A1A1AA"/>
-    <text x="282" y="162" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="600" fill="#F5F5F5">Docker</text>
-    <text x="456" y="161" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" fill="#A1A1AA">tooling</text>
-    <rect x="484" y="140" width="212" height="34" rx="8" fill="#11131A" stroke="#1F2433" stroke-width="1.2"/>
-    <rect x="494" y="151" width="6" height="12" rx="2" fill="#A1A1AA"/>
-    <text x="510" y="162" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="600" fill="#F5F5F5">Git</text>
-    <text x="684" y="161" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" fill="#A1A1AA">tooling</text>
-    <rect x="712" y="140" width="212" height="34" rx="8" fill="#11131A" stroke="#1F2433" stroke-width="1.2"/>
-    <rect x="722" y="151" width="6" height="12" rx="2" fill="#EF3340"/>
-    <text x="738" y="162" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="600" fill="#F5F5F5">Java</text>
-    <text x="912" y="161" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" fill="#A1A1AA">backend</text>
+      <rect x="28" y="50" width="212" height="32" rx="8" fill="#11131A" stroke="#1F2433" stroke-width="1.2"/>
+      <rect x="38" y="60" width="5" height="12" rx="2" fill="#EF3340"/>
+      <text x="52" y="71" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5" font-weight="600" fill="#F5F5F5">C#</text>
+      <rect x="256" y="50" width="212" height="32" rx="8" fill="#11131A" stroke="#1F2433" stroke-width="1.2"/>
+      <rect x="266" y="60" width="5" height="12" rx="2" fill="#EF3340"/>
+      <text x="280" y="71" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5" font-weight="600" fill="#F5F5F5">.NET</text>
+      <rect x="484" y="50" width="212" height="32" rx="8" fill="#11131A" stroke="#1F2433" stroke-width="1.2"/>
+      <rect x="494" y="60" width="5" height="12" rx="2" fill="#EF3340"/>
+      <text x="508" y="71" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5" font-weight="600" fill="#F5F5F5">ASP.NET Core</text>
+      <rect x="712" y="50" width="212" height="32" rx="8" fill="#11131A" stroke="#1F2433" stroke-width="1.2"/>
+      <rect x="722" y="60" width="5" height="12" rx="2" fill="#EF3340"/>
+      <text x="736" y="71" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5" font-weight="600" fill="#F5F5F5">EF Core</text>
+      <rect x="28" y="92" width="212" height="32" rx="8" fill="#11131A" stroke="#1F2433" stroke-width="1.2"/>
+      <rect x="38" y="102" width="5" height="12" rx="2" fill="#EF3340"/>
+      <text x="52" y="113" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5" font-weight="600" fill="#F5F5F5">PostgreSQL</text>
+      <rect x="256" y="92" width="212" height="32" rx="8" fill="#11131A" stroke="#1F2433" stroke-width="1.2"/>
+      <rect x="266" y="102" width="5" height="12" rx="2" fill="#EF3340"/>
+      <text x="280" y="113" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5" font-weight="600" fill="#F5F5F5">React</text>
+      <rect x="484" y="92" width="212" height="32" rx="8" fill="#11131A" stroke="#1F2433" stroke-width="1.2"/>
+      <rect x="494" y="102" width="5" height="12" rx="2" fill="#EF3340"/>
+      <text x="508" y="113" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5" font-weight="600" fill="#F5F5F5">TypeScript</text>
+      <rect x="712" y="92" width="212" height="32" rx="8" fill="#11131A" stroke="#1F2433" stroke-width="1.2"/>
+      <rect x="722" y="102" width="5" height="12" rx="2" fill="#00E5FF"/>
+      <text x="736" y="113" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5" font-weight="600" fill="#F5F5F5">HTML</text>
+      <rect x="28" y="134" width="212" height="32" rx="8" fill="#11131A" stroke="#1F2433" stroke-width="1.2"/>
+      <rect x="38" y="144" width="5" height="12" rx="2" fill="#00E5FF"/>
+      <text x="52" y="155" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5" font-weight="600" fill="#F5F5F5">CSS</text>
+      <rect x="256" y="134" width="212" height="32" rx="8" fill="#11131A" stroke="#1F2433" stroke-width="1.2"/>
+      <rect x="266" y="144" width="5" height="12" rx="2" fill="#00E5FF"/>
+      <text x="280" y="155" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5" font-weight="600" fill="#F5F5F5">JavaScript</text>
+      <rect x="484" y="134" width="212" height="32" rx="8" fill="#11131A" stroke="#1F2433" stroke-width="1.2"/>
+      <rect x="494" y="144" width="5" height="12" rx="2" fill="#00E5FF"/>
+      <text x="508" y="155" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5" font-weight="600" fill="#F5F5F5">Java</text>
+      <rect x="712" y="134" width="212" height="32" rx="8" fill="#11131A" stroke="#1F2433" stroke-width="1.2"/>
+      <rect x="722" y="144" width="5" height="12" rx="2" fill="#00E5FF"/>
+      <text x="736" y="155" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5" font-weight="600" fill="#F5F5F5">SCSS</text>
 </svg>

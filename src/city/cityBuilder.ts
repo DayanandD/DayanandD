@@ -1,28 +1,16 @@
 import * as THREE from 'three';
-import type { CityPlotModel, CitySceneModel, ContributionIntensity, ThemeMode } from '../types.ts';
+import { markerStateAt, type TheftScheduleEntry } from '../pursuit/timeline.ts';
+import type { CitySceneModel, ContributionIntensity, ThemeMode } from '../types.ts';
 import { createBuildingMesh } from './buildingStyles.ts';
-import {
-  CELL_SPACING,
-  ROAD_INTERVAL,
-  weekToWorldX,
-  weekdayToWorldZ,
-} from './sceneModel.ts';
+import { CANAL_HALF_WIDTH } from './sceneModel.ts';
 import { CITY_THEMES } from './themes.ts';
 
-export interface EmptyMarkerEntry {
-  readonly plot: CityPlotModel;
-  readonly mesh: THREE.Mesh;
-  readonly ring: THREE.Mesh;
-  readonly baseY: number;
-}
-
 export interface BuiltCity {
-  root: THREE.Group;
-  emptyMarkersByDate: ReadonlyMap<string, EmptyMarkerEntry>;
-  interactiveMeshes: THREE.Mesh[];
+  readonly root: THREE.Group;
+  readonly interactiveMeshes: THREE.Mesh[];
   applyTheme: (mode: ThemeMode) => void;
-  updateBuildAnimation: (elapsedSec: number) => boolean;
-  updateEnvironment: (elapsedSec: number, consumedDates: ReadonlySet<string>) => void;
+  updateEmptyMarkers: (t: number, schedule: ReadonlyMap<string, TheftScheduleEntry>) => void;
+  dispose: () => void;
 }
 
 export function buildLivingCity(
@@ -31,138 +19,158 @@ export function buildLivingCity(
 ): BuiltCity {
   const palette = CITY_THEMES[initialTheme];
   const root = new THREE.Group();
-  const { totalWeeks } = sceneModel;
-  const { cityWidth, cityDepth } = sceneModel.bounds;
+  const { minX, maxX, minZ, maxZ, cityWidth, cityDepth } = sceneModel.bounds;
+  const centerX = (minX + maxX) / 2;
+  const centerZ = (minZ + maxZ) / 2;
 
-  // Water basin
+  // Reflective Canal Cross & Outer Water Basin
   const waterMat = new THREE.MeshStandardMaterial({
     color: palette.waterColor,
-    roughness: 0.18,
-    metalness: 0.35,
+    roughness: 0.12,
+    metalness: 0.65,
     transparent: true,
-    opacity: 0.88,
+    opacity: 0.92,
   });
   const waterMesh = new THREE.Mesh(
     new THREE.BoxGeometry(cityWidth + 10, 0.35, cityDepth + 10),
     waterMat
   );
-  waterMesh.position.y = -0.52;
+  waterMesh.position.set(centerX, -0.42, centerZ);
   waterMesh.receiveShadow = true;
   root.add(waterMesh);
 
-  // Island foundation
+  // 4 District Islands separated by the central canal cross
   const islandMat = new THREE.MeshStandardMaterial({
     color: palette.islandBase,
-    roughness: 0.82,
-    metalness: 0.05,
+    roughness: 0.78,
+    metalness: 0.08,
   });
-  const islandMesh = new THREE.Mesh(
-    new THREE.BoxGeometry(cityWidth, 0.55, cityDepth),
-    islandMat
-  );
-  islandMesh.position.y = -0.275;
-  islandMesh.receiveShadow = true;
-  root.add(islandMesh);
 
-  const rimMat = new THREE.MeshStandardMaterial({
-    color: palette.islandRim,
-    roughness: 0.65,
-  });
-  const rimMesh = new THREE.Mesh(
-    new THREE.BoxGeometry(cityWidth + 0.35, 0.18, cityDepth + 0.35),
-    rimMat
-  );
-  rimMesh.position.y = -0.46;
-  root.add(rimMesh);
+  const qW = (cityWidth - CANAL_HALF_WIDTH * 2) / 2;
+  const qD = (cityDepth - CANAL_HALF_WIDTH * 2) / 2;
+  const qOffsetX = CANAL_HALF_WIDTH + qW / 2;
+  const qOffsetZ = CANAL_HALF_WIDTH + qD / 2;
 
-  // Perimeter avenue roads
-  const roadMat = new THREE.MeshStandardMaterial({ color: palette.roadColor, roughness: 0.9 });
-  const markingMat = new THREE.MeshStandardMaterial({ color: palette.roadMarking, roughness: 0.7 });
-
-  const topRoadZ = weekdayToWorldZ(0) - CELL_SPACING * 0.95;
-  const botRoadZ = weekdayToWorldZ(6) + CELL_SPACING * 0.95;
-
-  for (const rz of [topRoadZ, botRoadZ]) {
-    const road = new THREE.Mesh(new THREE.BoxGeometry(cityWidth - 1.4, 0.03, 0.7), roadMat);
-    road.position.set(0, 0.015, rz);
-    road.receiveShadow = true;
-    root.add(road);
-
-    for (let x = -cityWidth / 2 + 1.5; x < cityWidth / 2 - 1.5; x += 1.8) {
-      const dash = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.035, 0.08), markingMat);
-      dash.position.set(x, 0.018, rz);
-      root.add(dash);
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      const island = new THREE.Mesh(new THREE.BoxGeometry(qW, 0.45, qD), islandMat);
+      island.position.set(sx * qOffsetX, -0.225, sz * qOffsetZ);
+      island.receiveShadow = true;
+      root.add(island);
     }
   }
 
-  // Cross-boulevards, street lights & trees
-  const poleMat = new THREE.MeshStandardMaterial({ color: palette.streetLightPole, metalness: 0.5 });
-  const bulbMat = new THREE.MeshStandardMaterial({
-    color: palette.streetLightBulb,
-    emissive: palette.streetLightBulb,
-    emissiveIntensity: palette.streetLightIntensity,
-  });
-  const trunkMat = new THREE.MeshStandardMaterial({ color: palette.treeTrunk, roughness: 0.9 });
-  const foliageMats = palette.treeFoliage.map(
-    (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.85 })
-  );
-
-  for (let w = ROAD_INTERVAL; w < totalWeeks; w += ROAD_INTERVAL) {
-    const prevX = weekToWorldX(w - 1, totalWeeks);
-    const nextX = weekToWorldX(w, totalWeeks);
-    const roadX = (prevX + nextX) / 2;
-
-    const crossRoad = new THREE.Mesh(
-      new THREE.BoxGeometry(0.55, 0.03, cityDepth - 1.6),
-      roadMat
-    );
-    crossRoad.position.set(roadX, 0.015, 0);
-    crossRoad.receiveShadow = true;
-    root.add(crossRoad);
-
-    for (const lz of [-3.6, 0, 3.6]) {
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, 0.85, 6), poleMat);
-      pole.position.set(roadX - 0.34, 0.425, lz);
-      pole.castShadow = true;
-      root.add(pole);
-
-      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8), bulbMat);
-      bulb.position.set(roadX - 0.34, 0.88, lz);
-      root.add(bulb);
-    }
-  }
-
-  for (let w = 0; w < totalWeeks; w += 3) {
-    const tx = weekToWorldX(w, totalWeeks);
-    for (const tz of [topRoadZ - 0.72, botRoadZ + 0.72]) {
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 0.28, 6), trunkMat);
-      trunk.position.set(tx, 0.14, tz);
-      trunk.castShadow = true;
-      root.add(trunk);
-
-      const crownMat = foliageMats[(w + (tz > 0 ? 1 : 0)) % foliageMats.length];
-      const crown = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.52, 6), crownMat);
-      crown.position.set(tx, 0.48, tz);
-      crown.castShadow = true;
-      root.add(crown);
-    }
-  }
-
-  const emptyPlotMat = new THREE.MeshStandardMaterial({
-    color: palette.emptyPlotColor,
+  // Wet-asphalt Pursuit Road Circuit
+  const roadMat = new THREE.MeshStandardMaterial({
+    color: palette.roadColor,
     roughness: 0.25,
-    metalness: 0.2,
+    metalness: 0.38,
   });
-  const emptyMarkerMat = new THREE.MeshStandardMaterial({
-    color: palette.emptyMarkerColor,
-    emissive: palette.emptyMarkerColor,
-    emissiveIntensity: 0.85,
-    roughness: 0.2,
+  const pts = sceneModel.pursuitLoop.points;
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i];
+    const b = pts[(i + 1) % pts.length];
+    const len = Math.hypot(b.x - a.x, b.z - a.z);
+    if (len < 0.01) continue;
+    const roadSeg = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.03, len + 0.85), roadMat);
+    roadSeg.position.set((a.x + b.x) / 2, 0.015, (a.z + b.z) / 2);
+    roadSeg.rotation.y = Math.atan2(b.x - a.x, b.z - a.z);
+    roadSeg.receiveShadow = true;
+    root.add(roadSeg);
+  }
+
+  // 4 Bridges spanning the Canal Cross (decks + side rails + bridge lights)
+  const bridgeMat = new THREE.MeshStandardMaterial({ color: palette.islandRim, roughness: 0.5, metalness: 0.3 });
+  const railMat = new THREE.MeshStandardMaterial({
+    color: '#00E5FF',
+    emissive: '#00E5FF',
+    emissiveIntensity: 0.65,
   });
 
-  const emptyMarkersByDate = new Map<string, EmptyMarkerEntry>();
+  for (const b of sceneModel.bridges) {
+    const deck = new THREE.Mesh(
+      new THREE.BoxGeometry(
+        b.orientation === 'x' ? b.length : b.width,
+        0.16,
+        b.orientation === 'z' ? b.length : b.width
+      ),
+      bridgeMat
+    );
+    deck.position.set(b.x, 0.06, b.z);
+    deck.castShadow = true;
+    deck.receiveShadow = true;
+    root.add(deck);
+
+    for (const side of [-1, 1]) {
+      const rail = new THREE.Mesh(
+        new THREE.BoxGeometry(
+          b.orientation === 'x' ? b.length : 0.08,
+          0.14,
+          b.orientation === 'z' ? b.length : 0.08
+        ),
+        railMat
+      );
+      rail.position.set(
+        b.x + (b.orientation === 'z' ? side * (b.width / 2 - 0.05) : 0),
+        0.2,
+        b.z + (b.orientation === 'x' ? side * (b.width / 2 - 0.05) : 0)
+      );
+      root.add(rail);
+    }
+  }
+
+  // InstancedMesh for Empty Plot Pads & Empty-Day Cyan Markers
+  const emptyPlots = sceneModel.emptyContributionDays;
+  const padGeo = new THREE.BoxGeometry(0.9, 0.05, 0.9);
+  const padMat = new THREE.MeshStandardMaterial({ color: palette.emptyPlotColor, roughness: 0.4 });
+  const emptyPadInstances = new THREE.InstancedMesh(padGeo, padMat, Math.max(1, emptyPlots.length));
+  emptyPadInstances.receiveShadow = true;
+
+  const markerGeo = new THREE.OctahedronGeometry(0.18, 0);
+  const markerMat = new THREE.MeshStandardMaterial({
+    color: '#00E5FF',
+    emissive: '#00E5FF',
+    emissiveIntensity: 0.85,
+  });
+  const emptyMarkerInstances = new THREE.InstancedMesh(
+    markerGeo,
+    markerMat,
+    Math.max(1, emptyPlots.length)
+  );
+
+  const dummy = new THREE.Object3D();
   const interactiveMeshes: THREE.Mesh[] = [];
-  const buildingGroups: Array<{ group: THREE.Group; weekIndex: number; targetScaleY: number }> = [];
+
+  emptyPlots.forEach((plot, idx) => {
+    dummy.position.set(plot.worldX, 0.02, plot.worldZ);
+    dummy.scale.setScalar(1);
+    dummy.updateMatrix();
+    emptyPadInstances.setMatrixAt(idx, dummy.matrix);
+
+    dummy.position.set(plot.worldX, 0.28, plot.worldZ);
+    dummy.updateMatrix();
+    emptyMarkerInstances.setMatrixAt(idx, dummy.matrix);
+
+    // Invisible lightweight hit plane for hover tooltip
+    const hitPlane = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.95, 0.95),
+      new THREE.MeshBasicMaterial({ visible: false })
+    );
+    hitPlane.rotation.x = -Math.PI / 2;
+    hitPlane.position.set(plot.worldX, 0.06, plot.worldZ);
+    hitPlane.userData = { day: plot.day };
+    root.add(hitPlane);
+    interactiveMeshes.push(hitPlane);
+  });
+
+  if (emptyPlots.length > 0) {
+    emptyPadInstances.instanceMatrix.needsUpdate = true;
+    emptyMarkerInstances.instanceMatrix.needsUpdate = true;
+    root.add(emptyPadInstances);
+    root.add(emptyMarkerInstances);
+  }
+
+  // Active Contribution Buildings
   const buildingRefs: Array<{
     level: ContributionIntensity;
     windowMats: THREE.MeshStandardMaterial[];
@@ -170,64 +178,47 @@ export function buildLivingCity(
   }> = [];
 
   for (const plot of sceneModel.plots) {
-    if (!plot.isEmpty && plot.style) {
-      const built = createBuildingMesh(plot.day, plot.buildingHeight, plot.style, palette);
-      built.group.position.set(plot.worldX, 0, plot.worldZ);
-      built.group.scale.y = 0.001;
-      root.add(built.group);
-
-      interactiveMeshes.push(...built.hitMeshes);
-      buildingGroups.push({
-        group: built.group,
-        weekIndex: plot.day.weekIndex,
-        targetScaleY: 1,
-      });
-      buildingRefs.push({
-        level: plot.day.level,
-        windowMats: built.windowMaterials,
-        baseMats: built.baseMaterials,
-      });
-    } else {
-      const pad = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.05, 0.92), emptyPlotMat);
-      pad.position.set(plot.worldX, 0.01, plot.worldZ);
-      pad.receiveShadow = true;
-      pad.userData = { day: plot.day };
-      root.add(pad);
-      interactiveMeshes.push(pad);
-
-      const marker = new THREE.Mesh(new THREE.OctahedronGeometry(0.18, 0), emptyMarkerMat);
-      const baseY = 0.28;
-      marker.position.set(plot.worldX, baseY, plot.worldZ);
-      marker.castShadow = true;
-      marker.userData = { day: plot.day };
-      root.add(marker);
-      interactiveMeshes.push(marker);
-
-      const ring = new THREE.Mesh(new THREE.RingGeometry(0.22, 0.3, 16), emptyMarkerMat);
-      ring.rotation.x = -Math.PI / 2;
-      ring.position.set(plot.worldX, 0.045, plot.worldZ);
-      root.add(ring);
-
-      emptyMarkersByDate.set(plot.day.date, { plot, mesh: marker, ring, baseY });
-    }
+    if (plot.isEmpty || !plot.style) continue;
+    const built = createBuildingMesh(plot.day, plot.buildingHeight, plot.style, palette);
+    built.group.position.set(plot.worldX, 0, plot.worldZ);
+    root.add(built.group);
+    interactiveMeshes.push(...built.hitMeshes);
+    buildingRefs.push({
+      level: plot.day.level,
+      windowMats: built.windowMaterials,
+      baseMats: built.baseMaterials,
+    });
   }
+
+  const updateEmptyMarkers = (t: number, schedule: ReadonlyMap<string, TheftScheduleEntry>) => {
+    if (emptyPlots.length === 0) return;
+    for (let i = 0; i < emptyPlots.length; i++) {
+      const plot = emptyPlots[i];
+      const state = markerStateAt(plot.day.date, t, schedule);
+      if (state === 'robbed') {
+        dummy.position.set(plot.worldX, 0.05, plot.worldZ);
+        dummy.scale.setScalar(0.18);
+      } else if (state === 'stealing') {
+        dummy.position.set(plot.worldX, 0.55, plot.worldZ);
+        dummy.scale.setScalar(1.35);
+      } else {
+        dummy.position.set(plot.worldX, 0.28 + Math.sin(t * 2.5 + i) * 0.05, plot.worldZ);
+        dummy.rotation.y = t * 1.4 + i;
+        dummy.scale.setScalar(1);
+      }
+      dummy.updateMatrix();
+      emptyMarkerInstances.setMatrixAt(i, dummy.matrix);
+    }
+    emptyMarkerInstances.instanceMatrix.needsUpdate = true;
+  };
 
   const applyTheme = (mode: ThemeMode) => {
     const p = CITY_THEMES[mode];
     waterMat.color.set(p.waterColor);
     islandMat.color.set(p.islandBase);
-    rimMat.color.set(p.islandRim);
     roadMat.color.set(p.roadColor);
-    markingMat.color.set(p.roadMarking);
-    emptyPlotMat.color.set(p.emptyPlotColor);
-    emptyMarkerMat.color.set(p.emptyMarkerColor);
-    emptyMarkerMat.emissive.set(p.emptyMarkerColor);
-    poleMat.color.set(p.streetLightPole);
-    bulbMat.color.set(p.streetLightBulb);
-    bulbMat.emissive.set(p.streetLightBulb);
-    bulbMat.emissiveIntensity = p.streetLightIntensity;
-    trunkMat.color.set(p.treeTrunk);
-    foliageMats.forEach((m, i) => m.color.set(p.treeFoliage[i % p.treeFoliage.length]));
+    padMat.color.set(p.emptyPlotColor);
+    bridgeMat.color.set(p.islandRim);
 
     for (const ref of buildingRefs) {
       const c = p.levelColors[ref.level];
@@ -241,51 +232,24 @@ export function buildLivingCity(
     }
   };
 
-  const updateBuildAnimation = (elapsedSec: number): boolean => {
-    let allDone = true;
-    for (const b of buildingGroups) {
-      const delay = b.weekIndex * 0.032;
-      const localT = (elapsedSec - delay) / 0.55;
-      if (localT <= 0) {
-        b.group.scale.y = 0.001;
-        allDone = false;
-      } else if (localT < 1) {
-        const c1 = 1.4;
-        const c3 = c1 + 1;
-        const eased = 1 + c3 * Math.pow(localT - 1, 3) + c1 * Math.pow(localT - 1, 2);
-        b.group.scale.y = Math.max(0.001, eased);
-        allDone = false;
-      } else {
-        b.group.scale.y = b.targetScaleY;
+  const dispose = () => {
+    root.traverse((obj) => {
+      if (obj instanceof THREE.Mesh || obj instanceof THREE.InstancedMesh) {
+        obj.geometry.dispose();
+        if (Array.isArray(obj.material)) {
+          obj.material.forEach((m) => m.dispose());
+        } else {
+          obj.material.dispose();
+        }
       }
-    }
-    return allDone;
-  };
-
-  const updateEnvironment = (elapsedSec: number, consumedDates: ReadonlySet<string>) => {
-    let i = 0;
-    for (const [date, em] of emptyMarkersByDate) {
-      if (consumedDates.has(date)) {
-        em.mesh.visible = false;
-        em.ring.visible = false;
-      } else {
-        em.mesh.visible = true;
-        em.ring.visible = true;
-        em.mesh.position.y = em.baseY + Math.sin(elapsedSec * 2.6 + i * 0.5) * 0.06;
-        em.mesh.rotation.y = elapsedSec * 1.4 + i;
-        const pulse = 0.85 + Math.sin(elapsedSec * 3.2 + i) * 0.18;
-        em.ring.scale.set(pulse, pulse, 1);
-      }
-      i++;
-    }
+    });
   };
 
   return {
     root,
-    emptyMarkersByDate,
     interactiveMeshes,
     applyTheme,
-    updateBuildAnimation,
-    updateEnvironment,
+    updateEmptyMarkers,
+    dispose,
   };
 }

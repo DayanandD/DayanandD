@@ -179,20 +179,13 @@ export async function loadContributionDataWithFallback(
   token?: string
 ): Promise<{ data: ContributionCalendarData; warning?: string }> {
   if (!token || !token.trim()) {
-    return {
-      data: generateSampleContributionData(username),
-      warning: 'No GITHUB_TOKEN provided; using deterministic sample contribution data.',
-    };
+    throw new Error('GITHUB_TOKEN is required for live contribution data. Use --from-file or --sample for offline mode.');
   }
 
-  try {
-    const data = await fetchGitHubContributions(username, token);
-    return { data };
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    return {
-      data: generateSampleContributionData(username),
-      warning: `GitHub API fallback triggered: ${message}`,
-    };
-  }
+  const data = await fetchGitHubContributions(username, token);
+  return { data };
+}
+
+export function createSampleForTests(username = 'DayanandD'): ContributionCalendarData {
+  return generateSampleContributionData(username);
 }

@@ -168,6 +168,59 @@ body,
   color: var(--fish-accent);
 }
 
+.stat-cyan {
+  color: #00e5ff;
+}
+
+.badge {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  padding: 5px 9px;
+  border-radius: 6px;
+}
+
+.badge-pursuit {
+  background: rgba(239, 51, 64, 0.18);
+  color: #ef3340;
+  border: 1px solid rgba(239, 51, 64, 0.5);
+}
+
+.badge-lock {
+  background: rgba(0, 229, 255, 0.18);
+  color: #00e5ff;
+  border: 1px solid rgba(0, 229, 255, 0.55);
+}
+
+.heat-bar {
+  width: 96px;
+  height: 8px;
+  margin-top: 6px;
+  border-radius: 4px;
+  background: rgba(148, 163, 184, 0.2);
+  overflow: hidden;
+}
+
+.heat-fill {
+  width: 65%;
+  height: 100%;
+  background: linear-gradient(90deg, #00e5ff, #ef3340);
+}
+
+.error-banner {
+  position: fixed;
+  top: 76px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 60;
+  background: #7f1d1d;
+  color: #fef2f2;
+  border: 1px solid #ef3340;
+  padding: 10px 16px;
+  border-radius: 10px;
+  font-size: 13px;
+}
+
 .hud-hint {
   position: fixed;
   left: 16px;
