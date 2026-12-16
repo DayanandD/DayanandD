@@ -10,9 +10,9 @@ import { LOOP_SECONDS, theftScheduleFor } from './pursuit/timeline.ts';
 import type { ContributionCalendarData, ContributionDay, ThemeMode } from './types.ts';
 
 async function loadRealContributionData(): Promise<ContributionCalendarData> {
-  const res = await fetch('/contributions.json');
+  const res = await fetch('./contributions.json');
   if (!res.ok) {
-    throw new Error(`Failed to load /contributions.json (HTTP ${res.status}). Run "npm run generate -- --from-file public/contributions.json" first.`);
+    throw new Error(`Failed to load ./contributions.json (HTTP ${res.status}). Run "npm run generate -- --from-file public/contributions.json" first.`);
   }
   const raw = (await res.json()) as ContributionCalendarData;
   const frozen = Object.freeze({
