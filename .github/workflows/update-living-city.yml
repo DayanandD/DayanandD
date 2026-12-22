@@ -1,6 +1,8 @@
 name: Update Living City & Deploy Pages
 
 on:
+  push:
+    branches: [platinum]
   schedule:
     # 06:00 AM IST (UTC+5:30) == 00:30 UTC daily
     - cron: '30 0 * * *'
@@ -35,6 +37,7 @@ jobs:
 
       - name: Install dependencies & Chromium
         run: |
+          sudo apt-get update && sudo apt-get install -y ffmpeg
           npm ci
           npx playwright install chromium --with-deps
 
