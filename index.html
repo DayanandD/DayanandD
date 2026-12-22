@@ -3,32 +3,63 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>DAYANAND.D — Midnight Pursuit 3D City</title>
+    <title>Dayanand Dongare — Contribution Activity &amp; 3D City</title>
     <link rel="stylesheet" href="/src/styles.css" />
   </head>
   <body data-theme="night">
     <div id="app">
-      <canvas id="city-canvas" aria-label="Interactive 3D Midnight Pursuit Contribution City"></canvas>
+      <canvas id="city-canvas" aria-label="Interactive 3D Contribution City"></canvas>
+      <div id="letterbox-top" class="letterbox letterbox-top hidden"></div>
+      <div id="letterbox-bottom" class="letterbox letterbox-bottom hidden"></div>
 
       <header class="hud-top">
         <div class="brand">
           <span class="brand-dot"></span>
           <div>
-            <h1>DAYANAND.D — Midnight Pursuit</h1>
-            <p id="profile-subtitle">@DayanandD · Loading live GitHub data...</p>
+            <h1>Contribution Activity · @DayanandD</h1>
+            <p id="profile-subtitle">Loading live GitHub data...</p>
           </div>
+          <button id="mobile-controls-toggle" class="btn btn-sm mobile-only" type="button" aria-expanded="false">Controls</button>
         </div>
 
-        <div class="controls">
-          <span id="pursuit-badge" class="badge badge-pursuit">PURSUIT</span>
-          <span id="lock-badge" class="badge badge-lock hidden">TARGET LOCKED</span>
-          <button id="btn-theme" class="btn" type="button">Day Mode</button>
-          <button id="btn-reset-cam" class="btn" type="button">Reset View</button>
-          <button id="btn-readme-preview" class="btn btn-primary" type="button">README Preview</button>
+        <div id="controls-panel" class="controls">
+          <div class="pursuit-stars" aria-label="Pursuit Level">
+            <span class="pursuit-label">PURSUIT LEVEL</span>
+            <span id="star-display" class="stars">☆☆☆☆☆</span>
+          </div>
+          <div class="level-buttons" role="group" aria-label="Select Pursuit Level">
+            <button class="btn btn-sm active" data-level="auto" type="button">Auto</button>
+            <button class="btn btn-sm" data-level="1" type="button">1</button>
+            <button class="btn btn-sm" data-level="2" type="button">2</button>
+            <button class="btn btn-sm" data-level="3" type="button">3</button>
+            <button class="btn btn-sm" data-level="4" type="button">4</button>
+            <button class="btn btn-sm" data-level="5" type="button">5</button>
+          </div>
+          <div class="cam-buttons" role="group" aria-label="Camera Presets">
+            <button class="btn btn-sm active" data-cam="overview" type="button">Overview</button>
+            <button class="btn btn-sm" data-cam="followThief" type="button">Follow Thief</button>
+            <button class="btn btn-sm" data-cam="helicopter" type="button">Heli Cam</button>
+            <button class="btn btn-sm" data-cam="tank" type="button">Tank Cam</button>
+            <button class="btn btn-sm" data-cam="cinematic" type="button">Cinematic</button>
+          </div>
+          <select id="select-quality" class="btn btn-sm" aria-label="Render Quality">
+            <option value="low">Low</option>
+            <option value="medium">Medium</option>
+            <option value="high" selected>High</option>
+            <option value="cinematic">Cinematic</option>
+          </select>
+          <button id="btn-tags" class="btn btn-sm" type="button">Tags: Off</button>
+          <button id="btn-pause" class="btn btn-sm" type="button">Pause</button>
+          <button id="btn-sound" class="btn btn-sm" type="button">Sound: Off</button>
+          <button id="btn-theme" class="btn btn-sm" type="button">Day Mode</button>
+          <button id="btn-reset-cam" class="btn btn-sm" type="button">Reset View</button>
+          <button id="btn-readme-preview" class="btn btn-sm btn-primary" type="button">README Preview</button>
         </div>
       </header>
 
-      <aside class="hud-stats" aria-label="Contribution telemetry">
+      <div id="caption-banner" class="caption-banner hidden" role="status" aria-live="polite"></div>
+
+      <aside class="hud-stats" aria-label="Contribution Summary">
         <div class="stat-card">
           <span class="stat-label">Contributions</span>
           <strong id="stat-total" class="stat-value">—</strong>
@@ -41,14 +72,14 @@
           <span class="stat-label">Empty Days</span>
           <strong id="stat-empty" class="stat-value stat-cyan">—</strong>
         </div>
-        <div class="stat-card hide-mobile">
-          <span class="stat-label">Heat Level</span>
-          <div class="heat-bar"><div id="heat-fill" class="heat-fill"></div></div>
+        <div id="telemetry-card" class="stat-card hide-mobile" hidden>
+          <span class="stat-label">Render Telemetry</span>
+          <strong id="stat-fps" class="stat-value">— fps</strong>
         </div>
       </aside>
 
       <footer class="hud-hint">
-        <span>Drag to orbit · Scroll to zoom · Hover any building/plot for date &amp; count · Visual effect only. Contribution data unchanged.</span>
+        <span>Drag to orbit · Scroll to zoom · Hover any parcel for date &amp; count · © OpenStreetMap contributors · Visual effect only</span>
       </footer>
 
       <div id="error-banner" class="error-banner hidden" role="alert"></div>
@@ -74,14 +105,12 @@
                 <strong>Software Engineer | Backend &amp; Full-Stack Development</strong> —
                 C# · .NET · ASP.NET Core · EF Core · PostgreSQL · React · TypeScript
               </p>
-              <h3>03. Living Contribution City</h3>
-              <img id="preview-city-img" src="/output/living-city-dark.svg" alt="DAYANAND.D Living City" />
-              <h3>04. Midnight Pursuit</h3>
-              <img src="/output/pursuit.gif" alt="Midnight Pursuit Animation" />
-              <h3>05. Telemetry</h3>
+              <h3>Contribution Activity</h3>
+              <img id="preview-hero-img" src="/output/pursuit.gif" alt="Captured 3D City Pursuit" />
+              <h3>Contribution Summary</h3>
               <img src="/output/contribution-summary.svg" alt="Contribution Summary" />
-              <h3>06. Tech Arsenal</h3>
-              <img src="/output/tech-arsenal.svg" alt="Tech Arsenal" />
+              <h3>Technical Skills</h3>
+              <img src="/output/tech-arsenal.svg" alt="Technical Skills" />
             </div>
           </div>
         </div>

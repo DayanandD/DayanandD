@@ -8,6 +8,7 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
+    "capture": "tsx scripts/capture.ts",
     "generate": "tsx src/cli/generate.ts",
     "test": "tsx --test src/__tests__/*.test.ts",
     "verify": "tsx src/cli/verify.ts",
@@ -15,12 +16,15 @@
   },
   "dependencies": {
     "@resvg/resvg-js": "^2.6.2",
+    "earcut": "^3.2.5",
     "gifenc": "^1.0.3",
     "three": "^0.170.0"
   },
   "devDependencies": {
+    "@types/earcut": "^3.2.4",
     "@types/node": "^26.6.12",
     "@types/three": "^0.170.0",
+    "playwright": "^1.66.0",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2",
     "vite": "^6.0.3"

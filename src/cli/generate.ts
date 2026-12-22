@@ -7,7 +7,6 @@ import { fetchRepoTelemetry } from '../github/repos.ts';
 import { freezeCalendarData } from '../github/sampleData.ts';
 import { validateContributionData } from '../github/validation.ts';
 import { renderProfileHeaderSvg } from '../renderer/profileHeaderExporter.ts';
-import { generatePursuitGif } from '../renderer/pursuitGifExporter.ts';
 import { renderSummarySvg } from '../renderer/summaryExporter.ts';
 import { renderCitySvg } from '../renderer/svgCityExporter.ts';
 import { renderTechArsenalSvg } from '../renderer/techArsenalExporter.ts';
@@ -79,25 +78,23 @@ async function main(): Promise<void> {
 
   const headerLight = renderProfileHeaderSvg('day', headerStyle);
   const headerDark = renderProfileHeaderSvg('night', headerStyle);
-  const cityStatic = renderCitySvg(sceneModel, 'night', { smil: false, timeSec: 3.2 });
+  const cityStatic = renderCitySvg(sceneModel, 'night', { smil: false, timeSec: 22.0 });
   const cityDark = renderCitySvg(sceneModel, 'night', { smil: true });
   const cityLight = renderCitySvg(sceneModel, 'day', { smil: true });
   const summarySvg = renderSummarySvg(sceneModel, repoTelemetry);
   const techArsenalSvg = renderTechArsenalSvg(repoTelemetry);
-  const pursuitGif = generatePursuitGif(sceneModel, 36);
 
-  await Promise.all([
+  const writes: Promise<void>[] = [
     writeFile(resolve(stagingDir, 'profile-header.svg'), headerLight, 'utf8'),
     writeFile(resolve(stagingDir, 'profile-header-dark.svg'), headerDark, 'utf8'),
     writeFile(resolve(stagingDir, 'living-city.svg'), cityStatic, 'utf8'),
     writeFile(resolve(stagingDir, 'living-city-dark.svg'), cityDark, 'utf8'),
     writeFile(resolve(stagingDir, 'living-city-light.svg'), cityLight, 'utf8'),
-    writeFile(resolve(stagingDir, 'pursuit.gif'), pursuitGif),
     writeFile(resolve(stagingDir, 'contribution-summary.svg'), summarySvg, 'utf8'),
     writeFile(resolve(stagingDir, 'tech-arsenal.svg'), techArsenalSvg, 'utf8'),
-  ]);
+  ];
 
-  // Atomic swap from staging into targetDir
+  await Promise.all(writes);
   await mkdir(targetDir, { recursive: true });
   await cp(stagingDir, targetDir, { recursive: true, force: true });
   await rm(stagingDir, { recursive: true, force: true });
@@ -107,7 +104,9 @@ async function main(): Promise<void> {
     await writeFile(resolve(publicDir, 'contributions.json'), JSON.stringify(data, null, 2), 'utf8');
   }
 
-  console.log(`[generate] Wrote validated Midnight Pursuit assets to ${targetDir} (${data.actualContributionCount} contributions, source=${data.source}).`);
+  console.log(
+    `[generate] Wrote validated SVG assets to ${targetDir} (${data.actualContributionCount} contributions).`
+  );
 }
 
 main().catch((err) => {

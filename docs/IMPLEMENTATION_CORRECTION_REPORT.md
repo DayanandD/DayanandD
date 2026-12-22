@@ -1,47 +1,22 @@
-# Implementation Correction Report — Midnight Pursuit Edition
+# Implementation Correction Report — V6 (Sabarmati Riverfront Real-Map Edition)
 
-## 1. Corrections Delivered
+## 1. Root Causes Fixed (from `docs/V6_FAILURE_AUDIT.md`)
+1. **Real OpenStreetMap Layout**: Replaced the 2×2 square grid with a static Overpass snapshot (`data/map/sabarmati-ahmedabad.osm.json`, 20,054 elements) centered on the Sabarmati Riverfront (Ellis Bridge to Nehru Bridge, Ahmedabad). Added `© OpenStreetMap contributors` attribution to `index.html` and `README.md`.
+2. **368-Day Hilbert Parcel Mapping (`src/map/parcelMapper.ts`)**: All 368 GitHub contribution days map deterministically to 368 unique real OSM building footprints across 4 chronological districts ordered by a 2D Hilbert curve. The data layer is frozen and verified via `computeDataLayerHash()`.
+3. **Closed Bridge-Crossing Pursuit Loop (`src/map/roadGraph.ts`)**: Built a road graph from 571 OSM roads and 49 bridge segments, generating a 1,170 m closed pursuit circuit crossing the Sabarmati River on 2 real bridges.
+4. **Modular Facade Kit (`src/city/modularFacades.ts`)**: Implemented 10 modular architectural templates with `InstancedMesh` windows (varied warm/cool/off lighting), rooftop mechanical/tank/antenna units, and subtle monotonic contribution intensity beacons.
+5. **Night HDRI & Draw-Call Counter (`src/main.ts`, `src/assets/assetRegistry.ts`)**: Loaded Poly Haven CC0 `moonless_golf_1k.hdr` via `RGBELoader` + `PMREMGenerator`, removed hard ground plane edges via continuous 2,800 m horizon terrain + matched fog, and fixed `renderer.info.autoReset = false` so accumulated draw calls report accurately (`~2,484` draws vs. the broken `1 draws`). Telemetry is hidden unless `?debug=1`.
+6. **GLB Pursuit Actors & Volumetric Searchlight (`src/pursuit/pursuitActors.ts`)**: Integrated user-supplied GLBs (`suspect_car.glb`, `tank.glb`, `helicopter.glb`, `anbulence_helicopter.glb`, `pet.glb`, `building.glb`) plus `ferrari.glb` and `Soldier.glb`, replaced the flat pink searchlight with a Fresnel-attenuated volumetric cone, fixed `Soldier.glb` scaling, and defaulted vehicle tags to Off.
+7. **Responsive HUD (`index.html`, `src/styles.css`)**: Moved `.caption-banner` toast to bottom-center (`bottom: 108px`) above `.hud-stats` to eliminate overlap with both the top bar and telemetry cards, and added a mobile `Controls` drawer at `<= 640px`.
 
-All 7 defects (D1–D7) in [docs/CURRENT_IMPLEMENTATION_FAILURE_AUDIT.md](file:///e:/project/prep/study/GitHub-Living-Profile/docs/CURRENT_IMPLEMENTATION_FAILURE_AUDIT.md) were resolved:
+## 2. Asset Registry & Honest `BLOCKED` Status
+Validated via `assets-registry.json` and `src/assets/assetValidator.ts` (`>= 2,000` triangles required for hero GLBs):
+- **Verified GLBs**: `suspect_car.glb` (19,858 tris), `ferrari.glb` (358,788 tris), `tank.glb` (19,532 tris), `helicopter.glb` (18,818 tris), `anbulence_helicopter.glb` (19,324 tris), `pet.glb` (19,448 tris), `building.glb` (18,558 tris), `Soldier.glb` (11,376 tris).
+- **Rejected Low-Poly**: `Fox.glb` (576 tris < 2,000).
+- **BLOCKED (no verified CC0/licensed high-detail GLB in workspace)**: `police_suv_glb`, `ambulance_van_glb`, `female_pedestrian_glb`, `backpack_pedestrian_glb`, `broadleaf_tree_glb`, `pine_tree_glb`.
 
-1. **Header (`src/renderer/profileHeaderExporter.ts`)**: Implemented `headerStyle: 'pixel' | 'professional'` (default `'pixel'` with `"DD"` crimson/cyan pixel monogram + pixel `"DAYANAND"` wordmark), removed all `"5+ Years Experience"` claims, and produced distinct dark/light variants.
-2. **Shared Projection & 2×2 City (`src/city/projection.ts`, `src/city/sceneModel.ts`)**: Replaced sheared projection with true `(1,1,1)` isometric orthographic projection and canvas bounding-box fitting; split 53 weeks into 4 chronological districts in a 2×2 grid separated by a central canal cross, 4 bridges, and a closed road circuit.
-3. **Pure Pursuit Timeline (`src/pursuit/timeline.ts`)**: Single periodic (`LOOP_SECONDS = 12`) timeline driving the thief car, 3 police cruisers (4Hz red/blue sirens), helicopter + searchlight (`TARGET LOCKED`), and temporary empty-day marker theft/regrowth without ever mutating `ContributionCalendarData`.
-4. **Target A — Three.js Live Site (`src/city/cityBuilder.ts`, `src/pursuit/pursuitActors.ts`, `src/main.ts`)**: Orthographic `(1,1,1)` camera, `InstancedMesh` empty pads/markers, canal + bridges, full `dispose()` cleanup, and strict live-data validation.
-5. **Target B & C — Animated SMIL SVGs & `pursuit.gif` (`src/renderer/`)**: Self-contained SMIL animated city SVGs (`living-city-dark.svg` / `living-city-light.svg`), static `living-city.svg`, 36-frame seamless `pursuit.gif` (`892,400` bytes < 3 MB), 12-month red streak heatmap + API-computed top languages donut (`contribution-summary.svg`), and verified `tech-arsenal.svg`.
-6. **Data Safety & CI (`src/cli/generate.ts`, `src/github/validation.ts`, `.github/workflows/update-living-city.yml`)**: Staging swap (`output/.staging/` → `output/`), `--from-file` / `--sample` separation, 06:00 IST (`30 0 * * *`) cron + `tsc --noEmit` + tests + build + Pages deploy.
-
----
-
-## 2. Generated Asset Inventory (`output/`)
-
-| Asset | Purpose | Size (Bytes) | Budget |
-| :--- | :--- | ---: | :--- |
-| `output/profile-header-dark.svg` | Pixel-style header (dark) | 13,062 | < 500 KB |
-| `output/profile-header.svg` | Pixel-style header (light) | 13,062 | < 500 KB |
-| `output/living-city-dark.svg` | SMIL animated 2×2 city (dark) | 212,960 | < 500 KB |
-| `output/living-city-light.svg` | SMIL animated 2×2 city (light) | 212,956 | < 500 KB |
-| `output/living-city.svg` | Static isometric city snapshot | 208,286 | < 500 KB |
-| `output/pursuit.gif` | 36-frame seamless pursuit GIF | 892,400 | < 3 MB |
-| `output/contribution-summary.svg` | Stats, red heatmap & language donut | 28,581 | < 500 KB |
-| `output/tech-arsenal.svg` | Stated stack & verified repo languages | 4,692 | < 500 KB |
-
----
-
-## 3. Automated Test & WebGL Verification Evidence
-
-- **`npm test`**: `8/8` tests passed (`tsx --test src/__tests__/*.test.ts`).
-- **`npm run verify`**: `ALL QA CHECKS PASSED` (`source: 'github-graphql'`, `days: 367`, `actualContributionCount: 1250`, `emptyDays: 234`, `svgAssets: 7`, `pursuitGifBytes: 892400`).
-- **`npm run build`**: `tsc && vite build` exited with code `0`.
-- **Browser Agent Real WebGL (`http://localhost:5188`)**:
-  - `1440×900`: `200 OK`, `0` console errors, Three.js 2×2 city + bridges + police chase + helicopter searchlight rendered; all 5 README modal images loaded (`200 OK`, visible).
-  - `1024×768`: `200 OK`, `0` console errors, clean HUD layout.
-  - `390×844` (mobile): `200 OK`, `0` console errors; latest screenshot: [final_step_20.png](file:///C:/Users/Dayanand/.gemini/antigravity/brain/7b2ea0cd-67c9-4c0b-a066-874951199af9/browser_evidence/43413efd-89b1-42e7-8ad5-ff21c7b49d6a/final_step_20.png).
-
----
-
-## 4. Known Limitations
-
-- **GitHub Proxy SMIL Behavior**: GitHub's camo proxy strips JS and sometimes throttles SMIL; `pursuit.gif` is embedded alongside `living-city-dark.svg` as a universal fallback, and SMIL behavior on GitHub will be confirmed after the user approves pushing.
-- **Mobile Hint Bar (`390×844`)**: On narrow 390px viewports, the bottom hint bar sits slightly close to the bottom edge of the 3 telemetry cards.
-- **Remote Repository**: No `git commit` or `git push` has been executed; all changes remain in the local workspace.
+## 3. Verification Evidence
+- **Unit & Integration Tests**: `npm test` (`11/11` passed, including real OSM Sabarmati parsing, 368-parcel Hilbert mapping, bridge-crossing loop, data-layer hash invariance, asset registry validation, SVG/GIF checks, and README integrity).
+- **TypeScript & Production Build**: `npx tsc --noEmit` and `npm run build` passed with 0 errors.
+- **Browser WebGL Verification (`http://localhost:4173/?debug=1`)**: Verified 0 console errors, 23/23 HTTP 200 asset loads, `21–25 fps` under SwiftShader/headless WebGL, and accurate accumulated draw calls (`2,219–2,501 draws`).
+- **Known Limitations**: Software WebGL / high draw count (~2.4k draws due to unmerged individual OSM road/scenery meshes) limits headless FPS to ~22 fps; `police_suv_glb` and `broadleaf_tree_glb` remain `BLOCKED` until external CC0 GLBs are supplied.

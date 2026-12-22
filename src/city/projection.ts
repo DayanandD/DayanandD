@@ -27,7 +27,7 @@ export function fitIsometricViewport(
   width: number,
   height: number,
   maxBuildingHeight = 5.4,
-  padding = { top: 66, right: 34, bottom: 38, left: 34 }
+  padding = { top: 48, right: 18, bottom: 26, left: 18 }
 ): IsoViewport {
   const corners = [
     projectIsoRaw(bounds.minX, 0, bounds.minZ),

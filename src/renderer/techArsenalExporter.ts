@@ -1,62 +1,49 @@
 import type { RepoTelemetrySummary } from '../types.ts';
 
-interface TechItem {
-  readonly name: string;
-  readonly group: 'core' | 'repo';
+interface SkillGroup {
+  readonly category: string;
+  readonly accent: string;
+  readonly items: readonly string[];
 }
-
-const CORE_STACK: readonly TechItem[] = [
-  { name: 'C#', group: 'core' },
-  { name: '.NET', group: 'core' },
-  { name: 'ASP.NET Core', group: 'core' },
-  { name: 'EF Core', group: 'core' },
-  { name: 'PostgreSQL', group: 'core' },
-  { name: 'React', group: 'core' },
-  { name: 'TypeScript', group: 'core' },
-];
 
 export function renderTechArsenalSvg(repoTelemetry?: RepoTelemetrySummary): string {
   const width = 960;
-  const height = 170;
+  const height = 196;
 
-  const repoLangs = (repoTelemetry?.languages ?? [])
-    .map((l) => l.name)
-    .filter((name) => !CORE_STACK.some((c) => c.name.toLowerCase() === name.toLowerCase()));
+  const evidencedLangs = (repoTelemetry?.languages ?? []).map((l) => l.name);
+  const langItems = Array.from(
+    new Set(['C#', 'TypeScript', 'JavaScript', 'Java', ...evidencedLangs])
+  ).slice(0, 6);
 
-  const items: TechItem[] = [
-    ...CORE_STACK,
-    ...repoLangs.slice(0, 5).map((name) => ({ name, group: 'repo' as const })),
+  const groups: readonly SkillGroup[] = [
+    { category: 'Backend', accent: '#EF3340', items: ['.NET', 'ASP.NET Core', 'EF Core'] },
+    { category: 'Frontend', accent: '#00E5FF', items: ['React', 'HTML', 'CSS'] },
+    { category: 'Database', accent: '#8B5CF6', items: ['PostgreSQL'] },
+    { category: 'Languages', accent: '#F59E0B', items: langItems },
   ];
 
-  const cols = 4;
-  const pillW = 212;
-  const pillH = 32;
-  const gapX = 16;
-  const gapY = 10;
-  const startX = 28;
-  const startY = 50;
-
-  const pills = items
-    .map((item, idx) => {
-      const col = idx % cols;
-      const row = Math.floor(idx / cols);
-      const x = startX + col * (pillW + gapX);
-      const y = startY + row * (pillH + gapY);
-      const accent = item.group === 'core' ? '#EF3340' : '#00E5FF';
-
+  const rowsSvg = groups
+    .map((g, rowIdx) => {
+      const y = 62 + rowIdx * 32;
+      const pills = g.items
+        .map((item, i) => {
+          const x = 152 + i * 128;
+          return `<rect x="${x}" y="${y - 16}" width="118" height="24" rx="6" fill="#11131A" stroke="#1F2433"/><text x="${x + 59}" y="${y}" text-anchor="middle" font-size="11.5" font-weight="600" fill="#F5F5F5">${item}</text>`;
+        })
+        .join('');
       return `
-      <rect x="${x}" y="${y}" width="${pillW}" height="${pillH}" rx="8" fill="#11131A" stroke="#1F2433" stroke-width="1.2"/>
-      <rect x="${x + 10}" y="${y + 10}" width="5" height="12" rx="2" fill="${accent}"/>
-      <text x="${x + 24}" y="${y + 21}" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5" font-weight="600" fill="#F5F5F5">${item.name}</text>`;
+        <rect x="28" y="${y - 13}" width="4" height="18" rx="2" fill="${g.accent}"/>
+        <text x="42" y="${y}" font-size="12" font-weight="700" fill="#A1A1AA">${g.category}</text>
+        ${pills}`;
     })
     .join('');
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="Technology Stack">
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="Core Stack and Technical Skills">
   <rect width="${width}" height="${height}" rx="14" fill="#08090D" stroke="#1F2433" stroke-width="1.5"/>
-  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">
-    <text x="28" y="32" font-size="13" font-weight="700" fill="#EF3340">$ stack --ls</text>
-    <text x="${width - 28}" y="32" text-anchor="end" font-size="11" fill="#A1A1AA">Core Stack &amp; Repository Languages</text>
+  <g font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif">
+    <text x="28" y="34" font-size="14" font-weight="700" fill="#F5F5F5">CORE STACK</text>
+    <text x="${width - 28}" y="34" text-anchor="end" font-size="11" fill="#A1A1AA">Backend · Frontend · Database · Repository Languages</text>
+    ${rowsSvg}
   </g>
-  ${pills}
 </svg>`;
 }

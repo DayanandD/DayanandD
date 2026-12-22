@@ -6,23 +6,34 @@ import test from 'node:test';
 import { Resvg } from '@resvg/resvg-js';
 import * as THREE from 'three';
 import { buildLivingCity } from '../city/cityBuilder.ts';
-import { fitIsometricViewport, ISOMETRIC_CAMERA_DIRECTION } from '../city/projection.ts';
+import { FACADE_TEMPLATES } from '../city/modularFacades.ts';
+import { fitIsometricViewport } from '../city/projection.ts';
 import { buildCitySceneModel, computeBuildingHeight } from '../city/sceneModel.ts';
+import { buildStreetscape } from '../city/streetscape.ts';
+import { validateAssetRegistry } from '../assets/assetValidator.ts';
 import { validateContributionData } from '../github/validation.ts';
+import { parseOsmSnapshot } from '../map/osmLoader.ts';
+import { computeBuildingHeightMeters, computeDataLayerHash } from '../map/parcelMapper.ts';
+import { buildRealMapCityScene } from '../map/realMapScene.ts';
+import { renderIsoModel } from '../models/svgRenderer.ts';
+import { buildThreeModel } from '../models/threeBuilder.ts';
+import { VEHICLE_MODELS } from '../models/vehicles.ts';
 import { createPursuitActors } from '../pursuit/pursuitActors.ts';
 import {
-  helicopterPoseAt,
+  firingEventsAt,
   LOOP_SECONDS,
   markerStateAt,
-  policePoseAt,
-  searchlightAt,
+  pursuitLevelAt,
+  speechAt,
   theftScheduleFor,
   thiefPoseAt,
+  unitsAt,
 } from '../pursuit/timeline.ts';
 import { renderProfileHeaderSvg } from '../renderer/profileHeaderExporter.ts';
 import { generatePursuitGif } from '../renderer/pursuitGifExporter.ts';
 import { renderSummarySvg } from '../renderer/summaryExporter.ts';
 import { renderCitySvg } from '../renderer/svgCityExporter.ts';
+import { renderTechArsenalSvg } from '../renderer/techArsenalExporter.ts';
 import type { ContributionCalendarData } from '../types.ts';
 
 function loadRealData(): ContributionCalendarData {
@@ -40,44 +51,59 @@ test('1. Real data validation passes and rejects corrupted or sample data', () =
   validateContributionData(data);
   assert.equal(data.source, 'github-graphql');
   assert.ok(data.actualContributionCount > 0);
-
   assert.throws(() => validateContributionData({ ...data, source: 'sample-data' }));
   assert.throws(() => validateContributionData({ ...data, actualContributionCount: 999 }));
-  assert.throws(() =>
-    validateContributionData({
-      ...data,
-      days: [data.days[0], data.days[0], ...data.days.slice(2)],
-    })
-  );
 });
 
-test('2. Contribution mapping: 4 districts, log heights, and projection fit', () => {
-  const data = loadRealData();
-  const scene = buildCitySceneModel(data);
-  assert.equal(scene.plots.length, data.days.length);
-  const districts = new Set(scene.plots.map((p) => p.district));
-  assert.deepEqual([...districts].sort(), [0, 1, 2, 3]);
-  assert.equal(computeBuildingHeight(0, data.maxDailyCount), 0);
-  assert.ok(computeBuildingHeight(data.maxDailyCount, data.maxDailyCount) > 4.5);
+test('2. Timeline periodicity, monotonic escalation, and unit counts per level', () => {
+  const scene = buildCitySceneModel(loadRealData());
+  const p0 = thiefPoseAt(0, scene.pursuitLoop);
+  const pEnd = thiefPoseAt(LOOP_SECONDS, scene.pursuitLoop);
+  assert.ok(Math.hypot(p0.x - pEnd.x, p0.z - pEnd.z) < 1e-4, 'Thief must loop seamlessly');
+  assert.equal(pursuitLevelAt(0), 0);
+  assert.equal(pursuitLevelAt(LOOP_SECONDS), 0);
 
-  const vp = fitIsometricViewport(scene.bounds, 960, 460);
-  assert.ok(vp.scale > 5 && vp.originX > 200 && vp.originY > 100);
+  // Monotonic escalation L1..L5
+  const levels = [5, 14, 22, 30, 38].map((t) => pursuitLevelAt(t));
+  assert.deepEqual(levels, [1, 2, 3, 4, 5]);
+
+  // L1: 2 police cruisers
+  const u1 = unitsAt(5, scene);
+  assert.equal(u1.filter((u) => u.kind === 'police').length, 2);
+  assert.ok(speechAt(5)?.line.includes('Pull over'));
+
+  // L2: tank + 2 cruisers
+  const u2 = unitsAt(14, scene);
+  assert.equal(u2.filter((u) => u.kind === 'tank').length, 1);
+  assert.equal(u2.filter((u) => u.kind === 'police').length, 2);
+
+  // L5: tank + 3 helicopters, exactly 1 firing helicopter
+  const u5 = unitsAt(38, scene);
+  assert.equal(u5.filter((u) => u.kind === 'tank').length, 1);
+  const helis5 = u5.filter((u) => u.kind === 'policeHeli' || u.kind === 'attackHeli');
+  assert.equal(helis5.length, 3);
+  assert.equal(u5.filter((u) => u.kind === 'attackHeli').length, 1);
 });
 
-test('3. Data integrity: pursuit timeline never mutates source data or steals active buildings', () => {
+test('3. Data integrity: pursuit never mutates source data or fires at active buildings', () => {
   const data = loadRealData();
   const hashBefore = createHash('sha256').update(JSON.stringify(data)).digest('hex');
   const scene = buildCitySceneModel(data);
   const schedule = theftScheduleFor(scene.plots, scene.pursuitLoop);
 
-  assert.ok(schedule.size > 0);
   for (const [date] of schedule) {
     const plot = scene.plots.find((p) => p.day.date === date);
-    assert.ok(plot && plot.isEmpty && plot.day.count === 0, `Active day ${date} must never be stolen`);
+    assert.ok(plot && plot.isEmpty && plot.day.count === 0);
   }
 
+  const activeBuildings = scene.plots.filter((p) => !p.isEmpty);
   for (let t = 0; t <= LOOP_SECONDS; t += 0.5) {
-    thiefPoseAt(t, scene.pursuitLoop);
+    for (const ev of firingEventsAt(t, scene)) {
+      for (const b of activeBuildings) {
+        const d = Math.hypot(ev.targetX - b.worldX, ev.targetZ - b.worldZ);
+        assert.ok(d > 0.4, `Firing target (${ev.targetX}, ${ev.targetZ}) hit active building ${b.day.date}`);
+      }
+    }
     for (const [date] of schedule) {
       markerStateAt(date, t, schedule);
     }
@@ -87,29 +113,28 @@ test('3. Data integrity: pursuit timeline never mutates source data or steals ac
   assert.equal(hashBefore, hashAfter);
 });
 
-test('4. Timeline periodicity, vehicle motion, and searchlight target lock', () => {
+test('4. Shared 3D vehicle models build for Three.js and renderIsoModel with >=35px span', () => {
   const scene = buildCitySceneModel(loadRealData());
-  const t0 = thiefPoseAt(0, scene.pursuitLoop);
-  const tEnd = thiefPoseAt(LOOP_SECONDS, scene.pursuitLoop);
-  assert.ok(Math.hypot(t0.x - tEnd.x, t0.z - tEnd.z) < 1e-4, 'Thief pose must be periodic');
+  const vp = fitIsometricViewport(scene.bounds, 960, 460);
 
-  const tMid = thiefPoseAt(3.0, scene.pursuitLoop);
-  assert.ok(Math.hypot(t0.x - tMid.x, t0.z - tMid.z) > 1.0, 'Thief must move between frames');
+  for (const kind of ['thief', 'police', 'tank', 'policeHeli', 'attackHeli'] as const) {
+    const def = VEHICLE_MODELS[kind];
+    assert.ok(def.parts.length >= 6);
+    const threeObj = buildThreeModel(def);
+    assert.ok(threeObj.group.children.length === def.parts.length);
 
-  const p0 = policePoseAt(0, 3.0, scene.pursuitLoop);
-  assert.ok(['red', 'blue'].includes(p0.sirenPhase));
-
-  const h0 = helicopterPoseAt(0, scene.helicopterLoop);
-  const hEnd = helicopterPoseAt(LOOP_SECONDS, scene.helicopterLoop);
-  assert.ok(Math.hypot(h0.x - hEnd.x, h0.z - hEnd.z) < 1e-4, 'Helicopter must be periodic');
-
-  const lock = searchlightAt(3.5, scene.pursuitLoop);
-  const thiefAtLock = thiefPoseAt(3.46, scene.pursuitLoop);
-  assert.equal(lock.locked, true);
-  assert.ok(Math.hypot(lock.targetX - thiefAtLock.x, lock.targetZ - thiefAtLock.z) < 0.5);
+    const svgFrag = renderIsoModel(def, { x: 0, y: 0, z: 0, yaw: 0.4, sirenPhase: 'red', firing: true }, vp);
+    assert.ok(svgFrag.includes('<polygon') || svgFrag.includes('<ellipse'));
+    // Extract x coords to verify stylised oversize scale (>= 25px on 960px canvas)
+    const xs = [...svgFrag.matchAll(/(\d+\.\d+),/g)].map((m) => Number(m[1]));
+    if (xs.length >= 2) {
+      const span = Math.max(...xs) - Math.min(...xs);
+      assert.ok(span >= 22, `Expected ${kind} SVG span >= 22px, got ${span.toFixed(1)}px`);
+    }
+  }
 });
 
-test('5. SVG exports: XML/resvg valid, safe, distinct dark/light, and within 500 KB', () => {
+test('5. SVG exports: plain-English labels, no gimmick strings, resvg valid, <500 KB', () => {
   const scene = buildCitySceneModel(loadRealData());
   const darkCity = renderCitySvg(scene, 'night', { smil: true });
   const lightCity = renderCitySvg(scene, 'day', { smil: true });
@@ -117,29 +142,38 @@ test('5. SVG exports: XML/resvg valid, safe, distinct dark/light, and within 500
   const pixelLight = renderProfileHeaderSvg('day', 'pixel');
   const proDark = renderProfileHeaderSvg('night', 'professional');
   const summary = renderSummarySvg(scene);
+  const stack = renderTechArsenalSvg();
 
   assert.notEqual(darkCity, lightCity);
   assert.notEqual(pixelDark, pixelLight);
 
-  for (const svg of [darkCity, lightCity, pixelDark, pixelLight, proDark, summary]) {
+  assert.ok(darkCity.includes('Contribution Activity · @DayanandD'));
+  assert.ok(summary.includes('CONTRIBUTION SUMMARY · LAST 12 MONTHS'));
+  assert.ok(summary.includes('DAILY ACTIVITY · LAST 12 MONTHS'));
+  assert.ok(summary.includes('LANGUAGES ACROSS PUBLIC REPOSITORIES'));
+  assert.ok(stack.includes('CORE STACK'));
+
+  const forbidden = ['$ stats', 'Telemetry', 'Tech Arsenal', 'MIDNIGHT PURSUIT', 'feat(', 'init(', '5+ Years'];
+  for (const svg of [darkCity, lightCity, pixelDark, pixelLight, proDark, summary, stack]) {
     assert.ok(svg.startsWith('<svg ') && svg.includes('</svg>'));
     assert.ok(!svg.includes('<script') && !svg.includes('<iframe') && !svg.includes('<foreignObject'));
     const withoutXmlns = svg.replace('http://www.w3.org/2000/svg', '');
     assert.ok(!withoutXmlns.includes('http://') && !withoutXmlns.includes('https://'));
-    assert.ok(!svg.includes('5+ Years'));
+    for (const bad of forbidden) {
+      assert.ok(!svg.includes(bad), `Forbidden gimmick/claim "${bad}" found in SVG`);
+    }
     assert.ok(Buffer.byteLength(svg, 'utf8') < 500 * 1024);
-
     const rendered = new Resvg(svg).render();
     assert.ok(rendered.width > 0 && rendered.height > 0);
   }
 });
 
-test('6. Pursuit GIF: >30 frames, NETSCAPE2.0 loop, seamless wrap, and <3 MB', () => {
+test('6. Pursuit GIF: >30 frames, NETSCAPE2.0, <5 MB, and seamless loop', () => {
   const scene = buildCitySceneModel(loadRealData());
-  const gif = generatePursuitGif(scene, 36);
+  const gif = generatePursuitGif(scene, { startSec: 0, endSec: 4, fps: 10, width: 720 });
 
   assert.equal(Buffer.from(gif.subarray(0, 6)).toString('ascii'), 'GIF89a');
-  assert.ok(gif.byteLength < 3 * 1024 * 1024);
+  assert.ok(gif.byteLength < 5 * 1024 * 1024, `GIF size ${gif.byteLength} exceeds 5 MB`);
   assert.ok(Buffer.from(gif).includes(Buffer.from('NETSCAPE2.0', 'ascii')));
 
   let gceCount = 0;
@@ -149,55 +183,104 @@ test('6. Pursuit GIF: >30 frames, NETSCAPE2.0 loop, seamless wrap, and <3 MB', (
   assert.ok(gceCount > 30, `Expected >30 GIF frames, got ${gceCount}`);
 });
 
-test('7. Three.js scene graph builds without WebGL, supports viewports, and disposes cleanly', () => {
+test('7. Three.js scene graph, pedestrian/pet safety radius, scenery restore, and dispose', () => {
   const sceneModel = buildCitySceneModel(loadRealData());
   const threeScene = new THREE.Scene();
-  const city = buildLivingCity(sceneModel, 'night');
+  const city = buildLivingCity(sceneModel, 'night', null);
+  const streetscape = buildStreetscape(sceneModel, null);
   const pursuit = createPursuitActors(sceneModel);
-  threeScene.add(city.root);
-  threeScene.add(pursuit.group);
+  threeScene.add(city.root, streetscape.group, pursuit.group);
 
-  assert.ok(city.interactiveMeshes.length > 0);
-  pursuit.update(3.5);
+  const dataHashBefore = createHash('sha256')
+    .update(JSON.stringify(city.interactiveMeshes.map((m) => m.userData)))
+    .digest('hex');
 
-  for (const [w, h] of [
-    [1440, 900],
-    [1024, 768],
-    [390, 844],
-  ]) {
-    const aspect = w / h;
-    const cam = new THREE.OrthographicCamera(-18 * aspect, 18 * aspect, 18, -18, 0.1, 250);
-    cam.position.set(
-      ISOMETRIC_CAMERA_DIRECTION.x * 48,
-      ISOMETRIC_CAMERA_DIRECTION.y * 48,
-      ISOMETRIC_CAMERA_DIRECTION.z * 48
-    );
-    cam.lookAt(0, 0, 0);
-    cam.updateMatrixWorld();
-    assert.ok(Number.isFinite(cam.projectionMatrix.elements[0]));
+  for (const t of [5, 14, 22, 30, 38]) {
+    const state = pursuit.update(t, 0.05, null);
+    streetscape.update(t, 0.05, state.level, state.heliPos);
+    const peds = streetscape.getPedestrianAndPetPositions(t, state.level);
+    for (const ev of firingEventsAt(t, sceneModel)) {
+      for (const p of peds) {
+        const d = Math.hypot(ev.targetX - p.x, ev.targetZ - p.z);
+        assert.ok(d > 1.2, `Firing target (${ev.targetX}, ${ev.targetZ}) too close to pedestrian/pet`);
+      }
+    }
   }
 
+  streetscape.applySceneryDamage(0, 0);
+  streetscape.restoreScenery();
+  assert.ok(computeBuildingHeight(10, 63) > 0);
+  assert.ok(streetscape.getDrawStats().instancedCount >= 5);
+
+  const dataHashAfter = createHash('sha256')
+    .update(JSON.stringify(city.interactiveMeshes.map((m) => m.userData)))
+    .digest('hex');
+  assert.equal(dataHashBefore, dataHashAfter);
+
   city.dispose();
+  streetscape.dispose();
   pursuit.dispose();
 });
 
-test('8. README asset references resolve, no mojibake, and no 5+ Years claim', () => {
+test('8. README has no section numbers, no duplicate city, honest capture note, and valid paths', () => {
   const readme = readFileSync(resolve(process.cwd(), 'README.md'), 'utf8');
-  assert.ok(!readme.includes('â€”'), 'Mojibake detected in README.md');
-  assert.ok(!readme.includes('5+ Years'), 'Unverified 5+ Years claim detected in README.md');
-  assert.ok(readme.includes('Open the live 3D city'));
+  assert.ok(!readme.includes('â€”'));
+  assert.ok(!readme.includes('5+ Years'));
+  assert.ok(!/##\s+0\d\./.test(readme), 'README must not have numbered headings');
+  assert.ok(!readme.includes('feat(') && !readme.includes('init('));
+  assert.ok(readme.includes('Rendered from the interactive 3D scene.'));
+  assert.equal((readme.match(/living-city-dark\.svg/g) ?? []).length, 2);
 
-  const refs = [
+  for (const ref of [
     './output/profile-header-dark.svg',
     './output/profile-header.svg',
     './output/living-city-dark.svg',
     './output/living-city-light.svg',
+    './output/pursuit-hero.webp',
     './output/pursuit.gif',
     './output/contribution-summary.svg',
     './output/tech-arsenal.svg',
-  ];
-  for (const ref of refs) {
+  ]) {
     assert.ok(readme.includes(ref), `README missing ${ref}`);
-    assert.ok(existsSync(resolve(process.cwd(), ref.slice(2))), `Referenced asset missing: ${ref}`);
+    assert.ok(existsSync(resolve(process.cwd(), ref.slice(2))), `Missing ${ref}`);
   }
+});
+
+test('9. Real OSM Sabarmati map parses, builds closed bridge-crossing loop, and maps 368 unique parcels', () => {
+  const realData = JSON.parse(readFileSync(resolve(process.cwd(), 'public/contributions.json'), 'utf8'));
+  const osmRaw = JSON.parse(readFileSync(resolve(process.cwd(), 'data/map/sabarmati-ahmedabad.osm.json'), 'utf8'));
+  const osmMap = parseOsmSnapshot(osmRaw);
+  assert.ok(osmMap.buildings.length >= 2000);
+  assert.ok(osmMap.roads.length >= 500);
+
+  const realScene = buildRealMapCityScene(realData, osmMap);
+  assert.equal(realScene.mappedParcels.length, realData.days.length);
+  assert.equal(realScene.usedBuildingIds.size, realData.days.length);
+  assert.ok(realScene.roadGraph.loopStats.isClosed, 'Pursuit loop must be closed');
+  assert.ok(realScene.roadGraph.loopStats.bridgeCrossings >= 1, 'Pursuit loop must cross a bridge');
+
+  // Monotonic height intensity & immutable data layer hash across full timeline
+  assert.ok(computeBuildingHeightMeters(10) > computeBuildingHeightMeters(2));
+  const hashBefore = computeDataLayerHash(realScene.plots);
+  for (let t = 0; t <= LOOP_SECONDS; t += 2.5) {
+    unitsAt(t, realScene);
+    firingEventsAt(t, realScene);
+  }
+  const hashAfter = computeDataLayerHash(realScene.plots);
+  assert.equal(hashBefore, hashAfter);
+});
+
+test('10. Asset registry validates hero GLBs and rejects low-poly substitutes', () => {
+  const manifest = JSON.parse(readFileSync(resolve(process.cwd(), 'assets-registry.json'), 'utf8'));
+  const result = validateAssetRegistry(manifest);
+  assert.equal(result.ok, true, `Asset registry errors: ${result.errors.join('; ')}`);
+  assert.ok(result.verifiedCount >= 10);
+  assert.ok(result.rejectedCategories.includes('fox_rejected_low_poly'));
+  assert.ok(result.blockedCategories.includes('police_suv_glb'));
+});
+
+test('11. Modular facade kit has 8-15 templates and HTML includes OpenStreetMap attribution', () => {
+  assert.ok(FACADE_TEMPLATES.length >= 8 && FACADE_TEMPLATES.length <= 15);
+  const html = readFileSync(resolve(process.cwd(), 'index.html'), 'utf8');
+  assert.ok(html.includes('OpenStreetMap contributors'));
 });

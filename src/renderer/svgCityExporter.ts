@@ -4,14 +4,18 @@ import {
   type IsoViewport,
 } from '../city/projection.ts';
 import { CANAL_HALF_WIDTH } from '../city/sceneModel.ts';
+import { renderIsoModel } from '../models/svgRenderer.ts';
+import { VEHICLE_MODELS } from '../models/vehicles.ts';
 import {
-  helicopterPoseAt,
+  firingEventsAt,
   LOOP_SECONDS,
   markerStateAt,
-  policePoseAt,
+  pursuitLevelAt,
   searchlightAt,
+  speechAt,
   theftScheduleFor,
   thiefPoseAt,
+  unitsAt,
 } from '../pursuit/timeline.ts';
 import type { CityPlotModel, CitySceneModel, ContributionIntensity, ThemeMode } from '../types.ts';
 
@@ -27,8 +31,6 @@ interface IsoTheme {
   road: string;
   bridge: string;
   islandTop: string;
-  islandLeft: string;
-  islandRight: string;
   emptyPlot: string;
   emptyMarker: string;
   levels: Record<ContributionIntensity, { top: string; left: string; right: string; window: string }>;
@@ -47,9 +49,7 @@ const ISO_THEMES: Record<ThemeMode, IsoTheme> = {
     road: '#475569',
     bridge: '#94A3B8',
     islandTop: '#E2E8F0',
-    islandLeft: '#CBD5E1',
-    islandRight: '#94A3B8',
-    emptyPlot: '#BAE6FD',
+    emptyPlot: '#CBD5E1',
     emptyMarker: '#0284C7',
     levels: {
       0: { top: '#CBD5E1', left: '#94A3B8', right: '#64748B', window: '#94A3B8' },
@@ -71,9 +71,7 @@ const ISO_THEMES: Record<ThemeMode, IsoTheme> = {
     road: '#181C28',
     bridge: '#2A3147',
     islandTop: '#141722',
-    islandLeft: '#0E1018',
-    islandRight: '#08090D',
-    emptyPlot: '#0A2538',
+    emptyPlot: '#161A24',
     emptyMarker: '#00E5FF',
     levels: {
       0: { top: '#18181B', left: '#11131A', right: '#08090D', window: '#18181B' },
@@ -85,14 +83,7 @@ const ISO_THEMES: Record<ThemeMode, IsoTheme> = {
   },
 };
 
-function quadPoints(
-  x1: number,
-  z1: number,
-  x2: number,
-  z2: number,
-  y: number,
-  vp: IsoViewport
-): string {
+function quadPoints(x1: number, z1: number, x2: number, z2: number, y: number, vp: IsoViewport): string {
   const p1 = projectToScreen(x1, y, z1, vp);
   const p2 = projectToScreen(x2, y, z1, vp);
   const p3 = projectToScreen(x2, y, z2, vp);
@@ -132,8 +123,8 @@ function drawIsoPrism(
       const wL2 = projectToScreen(cx + halfW * 0.65, wy, cz + halfW, vp);
       const wR1 = projectToScreen(cx + halfW, wy, cz - halfW * 0.65, vp);
       const wR2 = projectToScreen(cx + halfW, wy, cz + halfW * 0.65, vp);
-      windows += `<line x1="${wL1.x.toFixed(1)}" y1="${wL1.y.toFixed(1)}" x2="${wL2.x.toFixed(1)}" y2="${wL2.y.toFixed(1)}" stroke="${colors.window}" stroke-width="1.2" stroke-opacity="0.88"/>`;
-      windows += `<line x1="${wR1.x.toFixed(1)}" y1="${wR1.y.toFixed(1)}" x2="${wR2.x.toFixed(1)}" y2="${wR2.y.toFixed(1)}" stroke="${colors.window}" stroke-width="1.2" stroke-opacity="0.88"/>`;
+      windows += `<line x1="${wL1.x.toFixed(1)}" y1="${wL1.y.toFixed(1)}" x2="${wL2.x.toFixed(1)}" y2="${wL2.y.toFixed(1)}" stroke="${colors.window}" stroke-width="1.15" stroke-opacity="0.88"/>`;
+      windows += `<line x1="${wR1.x.toFixed(1)}" y1="${wR1.y.toFixed(1)}" x2="${wR2.x.toFixed(1)}" y2="${wR2.y.toFixed(1)}" stroke="${colors.window}" stroke-width="1.15" stroke-opacity="0.88"/>`;
     }
   }
 
@@ -174,25 +165,16 @@ function drawPlotBuilding(
   return `<g>${title}${drawIsoPrism(x, z, 0.4, 0, h, vp, colors, true)}</g>`;
 }
 
-/**
- * Renders either a static/animated SMIL SVG (smil = true) or a single deterministic frame at time tSec (smil = false).
- */
-export function renderCitySvg(
+export function renderStaticCityLayer(
   sceneModel: CitySceneModel,
   mode: ThemeMode,
-  options: { smil?: boolean; timeSec?: number; width?: number; height?: number } = {}
-): string {
-  const width = options.width ?? 960;
-  const height = options.height ?? 460;
-  const useSmil = options.smil ?? true;
-  const timeSec = options.timeSec ?? 3.2;
-
+  width = 960,
+  height = 460
+): { bgSvg: string; vp: IsoViewport; theme: IsoTheme } {
   const theme = ISO_THEMES[mode];
-  const data = sceneModel.sourceData;
   const { minX, maxX, minZ, maxZ } = sceneModel.bounds;
   const vp = fitIsometricViewport(sceneModel.bounds, width, height, 5.4);
 
-  // Water basin & 4 District Islands
   const waterPoly = quadPoints(minX - 1.2, minZ - 1.2, maxX + 1.2, maxZ + 1.2, -0.22, vp);
   let islandsSvg = `<polygon points="${waterPoly}" fill="${theme.water}"/>`;
 
@@ -209,16 +191,14 @@ export function renderCitySvg(
     }
   }
 
-  // Pursuit road circuit
   const roadPts = sceneModel.pursuitLoop.points
     .map((p) => {
       const s = projectToScreen(p.x, 0.02, p.z, vp);
       return `${s.x.toFixed(1)},${s.y.toFixed(1)}`;
     })
     .join(' ');
-  const roadSvg = `<polygon points="${roadPts}" fill="none" stroke="${theme.road}" stroke-width="${(0.85 * vp.scale).toFixed(1)}" stroke-linejoin="round"/>`;
+  const roadSvg = `<polygon points="${roadPts}" fill="none" stroke="${theme.road}" stroke-width="${(1.1 * vp.scale).toFixed(1)}" stroke-linejoin="round"/>`;
 
-  // 4 Bridges spanning the Canal Cross
   let bridgesSvg = '';
   for (const b of sceneModel.bridges) {
     const hw = (b.orientation === 'x' ? b.length : b.width) / 2;
@@ -226,125 +206,106 @@ export function renderCitySvg(
     bridgesSvg += `<polygon points="${quadPoints(b.x - hw, b.z - hd, b.x + hw, b.z + hd, 0.08, vp)}" fill="${theme.bridge}" stroke="${theme.accentCyan}" stroke-width="0.9"/>`;
   }
 
-  // Sort plots back-to-front by isometric depth
   const sortedPlots = [...sceneModel.plots].sort((a, b) => a.isoDepth - b.isoDepth);
-  const theftSchedule = theftScheduleFor(sceneModel.plots, sceneModel.pursuitLoop);
-
   let plotsSvg = '';
   for (const plot of sortedPlots) {
     if (plot.isEmpty) {
       const padPts = quadPoints(plot.worldX - 0.42, plot.worldZ - 0.42, plot.worldX + 0.42, plot.worldZ + 0.42, 0.02, vp);
-      const center = projectToScreen(plot.worldX, 0.25, plot.worldZ, vp);
-      const state = markerStateAt(plot.day.date, timeSec, theftSchedule);
-      const markerOpacity = state === 'robbed' ? '0.2' : '0.9';
-      const markerR = state === 'stealing' ? '3.4' : '2.1';
-      plotsSvg += `<g><title>${plot.day.date}: 0 contributions (empty plot)</title><polygon points="${padPts}" fill="${theme.emptyPlot}"/><circle cx="${center.x.toFixed(1)}" cy="${center.y.toFixed(1)}" r="${markerR}" fill="${theme.emptyMarker}" opacity="${markerOpacity}"/></g>`;
+      const center = projectToScreen(plot.worldX, 0.14, plot.worldZ, vp);
+      plotsSvg += `<g><title>${plot.day.date}: 0 contributions</title><polygon points="${padPts}" fill="${theme.emptyPlot}"/><circle cx="${center.x.toFixed(1)}" cy="${center.y.toFixed(1)}" r="1.25" fill="${theme.emptyMarker}" opacity="0.45"/></g>`;
     } else {
       plotsSvg += drawPlotBuilding(plot, vp, theme.levels[plot.day.level]);
     }
   }
 
-  // Pursuit Actors (SMIL animated or deterministic frame at timeSec)
-  const samples = 24;
-  const keyTimes = Array.from({ length: samples + 1 }, (_, i) => (i / samples).toFixed(3)).join(';');
+  const bgSvg = `${islandsSvg}${roadSvg}${bridgesSvg}${plotsSvg}`;
+  return { bgSvg, vp, theme };
+}
 
-  const buildMotion = (fn: (t: number) => { x: number; z: number; y?: number }) => {
-    const vals = Array.from({ length: samples + 1 }, (_, i) => {
-      const t = (i / samples) * LOOP_SECONDS;
-      const pose = fn(t);
-      const s = projectToScreen(pose.x, pose.y ?? 0.16, pose.z, vp);
-      return `${s.x.toFixed(1)},${s.y.toFixed(1)}`;
-    }).join(';');
-    return vals;
-  };
+export function renderPursuitOverlayAt(
+  sceneModel: CitySceneModel,
+  mode: ThemeMode,
+  tSec: number,
+  vp: IsoViewport,
+  width: number,
+  height: number,
+  includeEmptyState = false
+): string {
+  const theme = ISO_THEMES[mode];
+  const data = sceneModel.sourceData;
+  const level = pursuitLevelAt(tSec);
+  const units = unitsAt(tSec, sceneModel);
+  const firing = firingEventsAt(tSec, sceneModel);
+  const speech = speechAt(tSec);
+  const sl = searchlightAt(tSec, sceneModel.pursuitLoop);
 
-  let pursuitSvg = '';
-  if (useSmil) {
-    const thiefVals = buildMotion((t) => thiefPoseAt(t, sceneModel.pursuitLoop));
-    const thiefInit = projectToScreen(thiefPoseAt(0, sceneModel.pursuitLoop).x, 0.16, thiefPoseAt(0, sceneModel.pursuitLoop).z, vp);
-    pursuitSvg += `
-    <g>
-      <circle r="4.5" fill="#EF3340" stroke="#00E5FF" stroke-width="1.5">
-        <animateMotion dur="${LOOP_SECONDS}s" repeatCount="indefinite" path="M ${thiefVals.replace(/;/g, ' L ')} Z" />
-      </circle>
-    </g>`;
+  let dynamic = '';
 
-    for (let i = 0; i < 3; i++) {
-      const cVals = buildMotion((t) => policePoseAt(i, t, sceneModel.pursuitLoop));
-      pursuitSvg += `
-      <g>
-        <circle r="3.8" fill="#0F172A" stroke="#F5F5F5" stroke-width="1.2">
-          <animateMotion dur="${LOOP_SECONDS}s" repeatCount="indefinite" path="M ${cVals.replace(/;/g, ' L ')} Z" />
-        </circle>
-        <circle r="2.6" fill="#EF3340">
-          <animateMotion dur="${LOOP_SECONDS}s" repeatCount="indefinite" path="M ${cVals.replace(/;/g, ' L ')} Z" />
-          <animate attributeName="fill" values="#EF3340;#00E5FF;#EF3340" dur="0.5s" repeatCount="indefinite"/>
-        </circle>
-      </g>`;
-    }
-
-    const heliVals = buildMotion((t) => helicopterPoseAt(t, sceneModel.helicopterLoop));
-    const lightVals = buildMotion((t) => {
-      const sl = searchlightAt(t, sceneModel.pursuitLoop);
-      return { x: sl.targetX, z: sl.targetZ, y: 0.05 };
-    });
-    const lightX = Array.from({ length: samples + 1 }, (_, i) => {
-      const sl = searchlightAt((i / samples) * LOOP_SECONDS, sceneModel.pursuitLoop);
-      return projectToScreen(sl.targetX, 0.05, sl.targetZ, vp).x.toFixed(1);
-    }).join(';');
-    const lightY = Array.from({ length: samples + 1 }, (_, i) => {
-      const sl = searchlightAt((i / samples) * LOOP_SECONDS, sceneModel.pursuitLoop);
-      return projectToScreen(sl.targetX, 0.05, sl.targetZ, vp).y.toFixed(1);
-    }).join(';');
-
-    pursuitSvg += `
-    <ellipse cx="${thiefInit.x.toFixed(1)}" cy="${thiefInit.y.toFixed(1)}" rx="15" ry="9" fill="#BAE6FD" fill-opacity="0.28" stroke="#00E5FF" stroke-opacity="0.6" stroke-width="1">
-      <animate attributeName="cx" values="${lightX}" keyTimes="${keyTimes}" dur="${LOOP_SECONDS}s" repeatCount="indefinite"/>
-      <animate attributeName="cy" values="${lightY}" keyTimes="${keyTimes}" dur="${LOOP_SECONDS}s" repeatCount="indefinite"/>
-    </ellipse>
-    <g>
-      <circle r="5" fill="#18181B" stroke="#EF3340" stroke-width="1.4">
-        <animateMotion dur="${LOOP_SECONDS}s" repeatCount="indefinite" path="M ${heliVals.replace(/;/g, ' L ')} Z" />
-      </circle>
-      <circle r="10" fill="none" stroke="#94A3B8" stroke-opacity="0.45" stroke-width="1" stroke-dasharray="3 2">
-        <animateMotion dur="${LOOP_SECONDS}s" repeatCount="indefinite" path="M ${heliVals.replace(/;/g, ' L ')} Z" />
-      </circle>
-    </g>`;
-    void lightVals;
-  } else {
-    // Deterministic frame rendering at timeSec (for pursuit.gif)
-    const thief = thiefPoseAt(timeSec, sceneModel.pursuitLoop);
-    const ts = projectToScreen(thief.x, 0.16, thief.z, vp);
-    const light = searchlightAt(timeSec, sceneModel.pursuitLoop);
-    const ls = projectToScreen(light.targetX, 0.05, light.targetZ, vp);
-    const heli = helicopterPoseAt(timeSec, sceneModel.helicopterLoop);
-    const hs = projectToScreen(heli.x, heli.y, heli.z, vp);
-
-    pursuitSvg += `<ellipse cx="${ls.x.toFixed(1)}" cy="${ls.y.toFixed(1)}" rx="${(light.radius * vp.scale * 0.72).toFixed(1)}" ry="${(light.radius * vp.scale * 0.4).toFixed(1)}" fill="${light.locked ? '#EF3340' : '#BAE6FD'}" fill-opacity="${light.locked ? '0.36' : '0.24'}" stroke="${light.locked ? '#EF3340' : '#00E5FF'}" stroke-width="1.2"/>`;
-    pursuitSvg += `<line x1="${hs.x.toFixed(1)}" y1="${hs.y.toFixed(1)}" x2="${ls.x.toFixed(1)}" y2="${ls.y.toFixed(1)}" stroke="${light.locked ? '#EF3340' : '#BAE6FD'}" stroke-opacity="0.28" stroke-width="10"/>`;
-
-    // Thief car
-    pursuitSvg += `<circle cx="${ts.x.toFixed(1)}" cy="${ts.y.toFixed(1)}" r="4.8" fill="#EF3340" stroke="#00E5FF" stroke-width="1.6"/>`;
-
-    // 3 Police cruisers
-    for (let i = 0; i < 3; i++) {
-      const p = policePoseAt(i, timeSec, sceneModel.pursuitLoop);
-      const ps = projectToScreen(p.x, 0.16, p.z, vp);
-      const sirenColor = p.sirenPhase === 'red' ? '#EF3340' : '#00E5FF';
-      pursuitSvg += `<circle cx="${ps.x.toFixed(1)}" cy="${ps.y.toFixed(1)}" r="4.2" fill="#0F172A" stroke="#F5F5F5" stroke-width="1.2"/>`;
-      pursuitSvg += `<circle cx="${ps.x.toFixed(1)}" cy="${(ps.y - 2).toFixed(1)}" r="2.6" fill="${sirenColor}"/>`;
-    }
-
-    // Helicopter
-    pursuitSvg += `<circle cx="${hs.x.toFixed(1)}" cy="${hs.y.toFixed(1)}" r="5.2" fill="#18181B" stroke="#EF3340" stroke-width="1.5"/>`;
-    pursuitSvg += `<circle cx="${hs.x.toFixed(1)}" cy="${hs.y.toFixed(1)}" r="10.5" fill="none" stroke="#94A3B8" stroke-opacity="0.55" stroke-width="1.1" stroke-dasharray="3 2"/>`;
-
-    if (light.locked) {
-      pursuitSvg += `<rect x="${width - 148}" y="22" width="122" height="24" rx="6" fill="#EF3340" fill-opacity="0.22" stroke="#EF3340"/><text x="${width - 87}" y="38" text-anchor="middle" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="11" font-weight="700" fill="#EF3340">TARGET LOCKED</text>`;
+  if (includeEmptyState) {
+    const schedule = theftScheduleFor(sceneModel.plots, sceneModel.pursuitLoop);
+    for (const plot of sceneModel.emptyContributionDays) {
+      const st = markerStateAt(plot.day.date, tSec, schedule);
+      if (st === 'stealing') {
+        const c = projectToScreen(plot.worldX, 0.3, plot.worldZ, vp);
+        dynamic += `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="3.2" fill="#EF3340" opacity="0.85"/>`;
+      }
     }
   }
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="DAYANAND.D Midnight Pursuit 3D Living City">
+  // Searchlight if helicopter active
+  const searchHeli = units.find((u) => u.hasSearchlight);
+  if (searchHeli) {
+    const hs = projectToScreen(searchHeli.x, searchHeli.y, searchHeli.z, vp);
+    const ls = projectToScreen(sl.targetX, 0.05, sl.targetZ, vp);
+    dynamic += `<ellipse cx="${ls.x.toFixed(1)}" cy="${ls.y.toFixed(1)}" rx="${(sl.radius * vp.scale * 0.72).toFixed(1)}" ry="${(sl.radius * vp.scale * 0.4).toFixed(1)}" fill="${sl.locked ? '#EF3340' : '#BAE6FD'}" fill-opacity="${sl.locked ? '0.32' : '0.22'}" stroke="${sl.locked ? '#EF3340' : '#00E5FF'}" stroke-width="1.1"/>`;
+    dynamic += `<line x1="${hs.x.toFixed(1)}" y1="${hs.y.toFixed(1)}" x2="${ls.x.toFixed(1)}" y2="${ls.y.toFixed(1)}" stroke="${sl.locked ? '#EF3340' : '#BAE6FD'}" stroke-opacity="0.24" stroke-width="10"/>`;
+  }
+
+  // Render 3D vehicle models sorted by isometric depth
+  const sortedUnits = [...units].sort((a, b) => a.x + a.z - (b.x + b.z));
+  for (const u of sortedUnits) {
+    dynamic += renderIsoModel(VEHICLE_MODELS[u.kind], u, vp);
+  }
+
+  // Tracers & road dust puffs (never hitting active buildings)
+  for (const ev of firing) {
+    const o = projectToScreen(ev.originX, ev.originY, ev.originZ, vp);
+    const tg = projectToScreen(ev.targetX, ev.targetY, ev.targetZ, vp);
+    dynamic += `<line x1="${o.x.toFixed(1)}" y1="${o.y.toFixed(1)}" x2="${tg.x.toFixed(1)}" y2="${tg.y.toFixed(1)}" stroke="${ev.color}" stroke-width="2" stroke-dasharray="6 3"/>`;
+    dynamic += `<circle cx="${tg.x.toFixed(1)}" cy="${tg.y.toFixed(1)}" r="5" fill="#CBD5E1" fill-opacity="0.55"/>`;
+  }
+
+  const stars = '★'.repeat(level) + '☆'.repeat(5 - level);
+  const hud = `
+  <g font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif">
+    <text x="22" y="30" font-size="15" font-weight="700" fill="${theme.textPrimary}">Contribution Activity · @${data.username}</text>
+    <text x="22" y="47" font-size="11.5" fill="${theme.textMuted}">${data.actualContributionCount.toLocaleString()} contributions · ${data.activeDays} active days · ${data.emptyContributionDaysCount} empty days</text>
+    <rect x="${width - 196}" y="14" width="176" height="36" rx="8" fill="#11131A" fill-opacity="0.9" stroke="#1F2433"/>
+    <text x="${width - 108}" y="29" text-anchor="middle" font-size="9.5" font-weight="700" fill="#EF3340">PURSUIT LEVEL</text>
+    <text x="${width - 108}" y="44" text-anchor="middle" font-size="13" fill="#FDE047">${stars}</text>
+    ${speech ? `<rect x="${width / 2 - 150}" y="${height - 52}" width="300" height="24" rx="12" fill="#11131A" fill-opacity="0.92" stroke="#00E5FF" stroke-opacity="0.6"/><text x="${width / 2}" y="${height - 36}" text-anchor="middle" font-size="11" font-weight="600" fill="#F5F5F5">Level ${speech.level}: "${speech.line}"</text>` : ''}
+    <text x="22" y="${height - 12}" font-size="10.5" fill="${theme.textMuted}">Visual effect only. Contribution data unchanged.</text>
+    <text x="${width - 22}" y="${height - 12}" text-anchor="end" font-size="10.5" fill="${theme.textMuted}">${sceneModel.totalWeeks} weeks · Source: GitHub · Updated ${data.lastContributionDate}</text>
+  </g>`;
+
+  return `${dynamic}${hud}`;
+}
+
+export function renderCitySvg(
+  sceneModel: CitySceneModel,
+  mode: ThemeMode,
+  options: { smil?: boolean; timeSec?: number; width?: number; height?: number } = {}
+): string {
+  const width = options.width ?? 960;
+  const height = options.height ?? 460;
+  const useSmil = options.smil ?? true;
+  const timeSec = options.timeSec ?? 22.0; // Default static frame shows L3 (tank + cruisers + heli)
+
+  const { bgSvg, vp, theme } = renderStaticCityLayer(sceneModel, mode, width, height);
+
+  if (!useSmil) {
+    const overlay = renderPursuitOverlayAt(sceneModel, mode, timeSec, vp, width, height, true);
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="Contribution Activity for ${sceneModel.sourceData.username}">
   <defs>
     <linearGradient id="sky-${mode}" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0%" stop-color="${theme.bgTop}"/>
@@ -352,18 +313,75 @@ export function renderCitySvg(
     </linearGradient>
   </defs>
   <rect width="${width}" height="${height}" rx="14" fill="url(#sky-${mode})" stroke="${theme.cardBorder}" stroke-width="1.5"/>
+  ${bgSvg}
+  ${overlay}
+</svg>`;
+  }
+
+  // SMIL animated mode: static scene + SMIL-animated Thief Car, Police Cruisers, Tank, Helicopters + 3x Chase-Cam Inset
+  const samples = 25;
+  const thiefOffsets = Array.from({ length: samples + 1 }, (_, i) => {
+    const t = (i / samples) * LOOP_SECONDS;
+    const p0 = thiefPoseAt(0, sceneModel.pursuitLoop);
+    const pt = thiefPoseAt(t, sceneModel.pursuitLoop);
+    const s0 = projectToScreen(p0.x, 0.02, p0.z, vp);
+    const st = projectToScreen(pt.x, 0.02, pt.z, vp);
+    return `${(st.x - s0.x).toFixed(1)} ${(st.y - s0.y).toFixed(1)}`;
+  }).join(';');
+
+  const keyTimes = Array.from({ length: samples + 1 }, (_, i) => (i / samples).toFixed(3)).join(';');
+  const overlayStatic = renderPursuitOverlayAt(sceneModel, mode, 30.0, vp, width, height, false);
+
+  // Nested <svg> Chase-Cam Inset (3x zoom following thief via SMIL viewBox)
+  const camW = 240;
+  const camH = 135;
+  const viewBoxes = Array.from({ length: samples + 1 }, (_, i) => {
+    const t = (i / samples) * LOOP_SECONDS;
+    const pt = thiefPoseAt(t, sceneModel.pursuitLoop);
+    const st = projectToScreen(pt.x, 0.2, pt.z, vp);
+    return `${(st.x - camW / 2).toFixed(1)} ${(st.y - camH / 2).toFixed(1)} ${camW} ${camH}`;
+  }).join(';');
+  const initThief = projectToScreen(
+    thiefPoseAt(0, sceneModel.pursuitLoop).x,
+    0.2,
+    thiefPoseAt(0, sceneModel.pursuitLoop).z,
+    vp
+  );
+
+  const thiefInitModel = renderIsoModel(
+    VEHICLE_MODELS.thief,
+    { ...thiefPoseAt(0, sceneModel.pursuitLoop) },
+    vp
+  );
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="Contribution Activity for ${sceneModel.sourceData.username}">
+  <defs>
+    <linearGradient id="sky-${mode}" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="${theme.bgTop}"/>
+      <stop offset="100%" stop-color="${theme.bgBottom}"/>
+    </linearGradient>
+    <clipPath id="chase-clip"><rect x="20" y="64" width="186" height="106" rx="8"/></clipPath>
+  </defs>
+  <rect width="${width}" height="${height}" rx="14" fill="url(#sky-${mode})" stroke="${theme.cardBorder}" stroke-width="1.5"/>
+  ${bgSvg}
+  ${overlayStatic}
   <g>
-    ${islandsSvg}
-    ${roadSvg}
-    ${bridgesSvg}
-    ${plotsSvg}
-    ${pursuitSvg}
+    ${thiefInitModel}
+    <animateTransform attributeName="transform" type="translate" values="${thiefOffsets}" keyTimes="${keyTimes}" dur="${LOOP_SECONDS}s" repeatCount="indefinite"/>
   </g>
-  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">
-    <text x="24" y="32" font-size="13.5" font-weight="700" fill="${theme.accentCrimson}">MIDNIGHT PURSUIT  ·  @${data.username}</text>
-    <text x="24" y="50" font-size="11" fill="${theme.textMuted}">${data.actualContributionCount.toLocaleString()} contributions · ${data.activeDays} active · ${data.emptyContributionDaysCount} empty days</text>
-    <text x="24" y="${height - 14}" font-size="10.5" fill="${theme.textMuted}">Visual effect only. Contribution data unchanged.</text>
-    <text x="${width - 24}" y="${height - 14}" text-anchor="end" font-size="10.5" fill="${theme.accentCyan}">${mode === 'night' ? 'NIGHT PURSUIT' : 'DAYLIGHT GRID'} · ${sceneModel.totalWeeks}w</text>
+  <!-- Picture-in-Picture Chase Cam (3x zoom) -->
+  <g clip-path="url(#chase-clip)">
+    <rect x="20" y="64" width="186" height="106" fill="${theme.bgTop}"/>
+    <svg x="20" y="64" width="186" height="106" viewBox="${(initThief.x - camW / 2).toFixed(1)} ${(initThief.y - camH / 2).toFixed(1)} ${camW} ${camH}">
+      <animate attributeName="viewBox" values="${viewBoxes}" keyTimes="${keyTimes}" dur="${LOOP_SECONDS}s" repeatCount="indefinite"/>
+      ${bgSvg}
+      <g>
+        ${thiefInitModel}
+        <animateTransform attributeName="transform" type="translate" values="${thiefOffsets}" keyTimes="${keyTimes}" dur="${LOOP_SECONDS}s" repeatCount="indefinite"/>
+      </g>
+    </svg>
   </g>
+  <rect x="20" y="64" width="186" height="106" rx="8" fill="none" stroke="${theme.accentCrimson}" stroke-width="1.4"/>
+  <text x="28" y="78" font-family="ui-sans-serif, system-ui, sans-serif" font-size="9.5" font-weight="700" fill="${theme.accentCyan}">CHASE CAM · 3X</text>
 </svg>`;
 }

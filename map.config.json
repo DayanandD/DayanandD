@@ -1,0 +1,10 @@
+{
+  "name": "Sabarmati Riverfront — Ellis Bridge to Nehru Bridge, Ahmedabad",
+  "areaId": "sabarmati-ahmedabad",
+  "center": [23.0258, 72.5765],
+  "radiusMeters": 850,
+  "contextRadiusMeters": 2500,
+  "snapshotPath": "data/map/sabarmati-ahmedabad.osm.json",
+  "attribution": "© OpenStreetMap contributors",
+  "odblUrl": "https://opendatacommons.org/licenses/odbl/1-0/"
+}

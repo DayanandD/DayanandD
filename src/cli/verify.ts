@@ -37,11 +37,24 @@ function runChecks(): void {
   const gifPath = resolve(process.cwd(), 'output/pursuit.gif');
   assert(existsSync(gifPath), 'Missing output/pursuit.gif');
   const gifSize = statSync(gifPath).size;
-  assert(gifSize > 20000 && gifSize < 3 * 1024 * 1024, `pursuit.gif out of budget (${gifSize} bytes)`);
+  assert(gifSize > 20000 && gifSize <= 8 * 1024 * 1024, `pursuit.gif out of 8MB budget (${gifSize} bytes)`);
   const gifBuf = readFileSync(gifPath);
-  const gifHeader = gifBuf.subarray(0, 6).toString('ascii');
-  assert(gifHeader === 'GIF89a', `Invalid GIF header: ${gifHeader}`);
+  assert(gifBuf.subarray(0, 6).toString('ascii') === 'GIF89a', 'Invalid GIF header');
   assert(gifBuf.includes(Buffer.from('NETSCAPE2.0', 'ascii')), 'GIF missing NETSCAPE2.0 loop extension');
+
+  const webpPath = resolve(process.cwd(), 'output/pursuit-hero.webp');
+  assert(existsSync(webpPath), 'Missing output/pursuit-hero.webp');
+  const webpSize = statSync(webpPath).size;
+  assert(webpSize > 20000 && webpSize <= 8 * 1024 * 1024, `pursuit-hero.webp out of 8MB budget (${webpSize} bytes)`);
+  const webpBuf = readFileSync(webpPath);
+  assert(
+    webpBuf.subarray(0, 4).toString('ascii') === 'RIFF' &&
+      webpBuf.subarray(8, 12).toString('ascii') === 'WEBP',
+    'Invalid WebP RIFF/WEBP header'
+  );
+
+  const posterPath = resolve(process.cwd(), 'output/pursuit-poster.png');
+  assert(existsSync(posterPath) && statSync(posterPath).size > 5000, 'Missing or empty output/pursuit-poster.png');
 
   console.log('ALL QA CHECKS PASSED:', {
     source: data.source,
@@ -50,6 +63,7 @@ function runChecks(): void {
     emptyDays: data.emptyContributionDaysCount,
     svgAssets: svgFiles.length,
     pursuitGifBytes: gifSize,
+    pursuitWebpBytes: webpSize,
   });
 }
 

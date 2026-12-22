@@ -1,12 +1,16 @@
 import * as THREE from 'three';
+import type { LoadedCityAssets } from '../assets/assetRegistry.ts';
 import { markerStateAt, type TheftScheduleEntry } from '../pursuit/timeline.ts';
-import type { CitySceneModel, ContributionIntensity, ThemeMode } from '../types.ts';
-import { createBuildingMesh } from './buildingStyles.ts';
+import type { CitySceneModel, ThemeMode } from '../types.ts';
+import { createRealisticBuilding } from './architectureTemplates.ts';
+import { buildRealOsmLivingCity } from './realMapBuilder.ts';
 import { CANAL_HALF_WIDTH } from './sceneModel.ts';
+import type { ProceduralTextureSet } from './textures.ts';
 import { CITY_THEMES } from './themes.ts';
 
 export interface BuiltCity {
   readonly root: THREE.Group;
+  readonly dataLayerGroup: THREE.Group;
   readonly interactiveMeshes: THREE.Mesh[];
   applyTheme: (mode: ThemeMode) => void;
   updateEmptyMarkers: (t: number, schedule: ReadonlyMap<string, TheftScheduleEntry>) => void;
@@ -15,34 +19,43 @@ export interface BuiltCity {
 
 export function buildLivingCity(
   sceneModel: CitySceneModel,
-  initialTheme: ThemeMode
+  initialTheme: ThemeMode,
+  textures: ProceduralTextureSet | null = null,
+  assets: LoadedCityAssets | null = null
 ): BuiltCity {
+  if ('isRealOsmMap' in sceneModel) {
+    return buildRealOsmLivingCity(sceneModel as any, initialTheme, textures, assets);
+  }
   const palette = CITY_THEMES[initialTheme];
   const root = new THREE.Group();
+  const dataLayerGroup = new THREE.Group();
+  root.add(dataLayerGroup);
+
   const { minX, maxX, minZ, maxZ, cityWidth, cityDepth } = sceneModel.bounds;
   const centerX = (minX + maxX) / 2;
   const centerZ = (minZ + maxZ) / 2;
 
-  // Reflective Canal Cross & Outer Water Basin
+  // Reflective Urban Canal Water
   const waterMat = new THREE.MeshStandardMaterial({
     color: palette.waterColor,
     roughness: 0.12,
-    metalness: 0.65,
+    metalness: 0.72,
     transparent: true,
-    opacity: 0.92,
+    opacity: 0.94,
   });
   const waterMesh = new THREE.Mesh(
-    new THREE.BoxGeometry(cityWidth + 10, 0.35, cityDepth + 10),
+    new THREE.BoxGeometry(cityWidth + 18, 0.35, cityDepth + 18),
     waterMat
   );
   waterMesh.position.set(centerX, -0.42, centerZ);
   waterMesh.receiveShadow = true;
   root.add(waterMesh);
 
-  // 4 District Islands separated by the central canal cross
+  // 4 District Islands with Poly Haven CC0 concrete paving
   const islandMat = new THREE.MeshStandardMaterial({
     color: palette.islandBase,
-    roughness: 0.78,
+    map: assets?.concreteDiff ?? textures?.sidewalkMap ?? null,
+    roughness: 0.8,
     metalness: 0.08,
   });
 
@@ -60,38 +73,24 @@ export function buildLivingCity(
     }
   }
 
-  // Wet-asphalt Pursuit Road Circuit
-  const roadMat = new THREE.MeshStandardMaterial({
-    color: palette.roadColor,
-    roughness: 0.25,
-    metalness: 0.38,
+  // 4 Concrete & Steel Bridges over the Canal Cross
+  const bridgeMat = new THREE.MeshStandardMaterial({
+    color: '#475569',
+    map: assets?.concreteDiff ?? null,
+    roughness: 0.65,
+    metalness: 0.25,
   });
-  const pts = sceneModel.pursuitLoop.points;
-  for (let i = 0; i < pts.length; i++) {
-    const a = pts[i];
-    const b = pts[(i + 1) % pts.length];
-    const len = Math.hypot(b.x - a.x, b.z - a.z);
-    if (len < 0.01) continue;
-    const roadSeg = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.03, len + 0.85), roadMat);
-    roadSeg.position.set((a.x + b.x) / 2, 0.015, (a.z + b.z) / 2);
-    roadSeg.rotation.y = Math.atan2(b.x - a.x, b.z - a.z);
-    roadSeg.receiveShadow = true;
-    root.add(roadSeg);
-  }
-
-  // 4 Bridges spanning the Canal Cross (decks + side rails + bridge lights)
-  const bridgeMat = new THREE.MeshStandardMaterial({ color: palette.islandRim, roughness: 0.5, metalness: 0.3 });
   const railMat = new THREE.MeshStandardMaterial({
-    color: '#00E5FF',
-    emissive: '#00E5FF',
-    emissiveIntensity: 0.65,
+    color: '#94A3B8',
+    roughness: 0.35,
+    metalness: 0.7,
   });
 
   for (const b of sceneModel.bridges) {
     const deck = new THREE.Mesh(
       new THREE.BoxGeometry(
         b.orientation === 'x' ? b.length : b.width,
-        0.16,
+        0.18,
         b.orientation === 'z' ? b.length : b.width
       ),
       bridgeMat
@@ -105,32 +104,32 @@ export function buildLivingCity(
       const rail = new THREE.Mesh(
         new THREE.BoxGeometry(
           b.orientation === 'x' ? b.length : 0.08,
-          0.14,
+          0.16,
           b.orientation === 'z' ? b.length : 0.08
         ),
         railMat
       );
       rail.position.set(
-        b.x + (b.orientation === 'z' ? side * (b.width / 2 - 0.05) : 0),
-        0.2,
-        b.z + (b.orientation === 'x' ? side * (b.width / 2 - 0.05) : 0)
+        b.x + (b.orientation === 'z' ? side * (b.width / 2 - 0.06) : 0),
+        0.22,
+        b.z + (b.orientation === 'x' ? side * (b.width / 2 - 0.06) : 0)
       );
       root.add(rail);
     }
   }
 
-  // InstancedMesh for Empty Plot Pads & Empty-Day Cyan Markers
+  // Data Layer: Paved Empty Plots & Markers
   const emptyPlots = sceneModel.emptyContributionDays;
   const padGeo = new THREE.BoxGeometry(0.9, 0.05, 0.9);
-  const padMat = new THREE.MeshStandardMaterial({ color: palette.emptyPlotColor, roughness: 0.4 });
+  const padMat = new THREE.MeshStandardMaterial({ color: palette.emptyPlotColor, roughness: 0.65 });
   const emptyPadInstances = new THREE.InstancedMesh(padGeo, padMat, Math.max(1, emptyPlots.length));
   emptyPadInstances.receiveShadow = true;
 
-  const markerGeo = new THREE.OctahedronGeometry(0.18, 0);
+  const markerGeo = new THREE.OctahedronGeometry(0.12, 0);
   const markerMat = new THREE.MeshStandardMaterial({
-    color: '#00E5FF',
-    emissive: '#00E5FF',
-    emissiveIntensity: 0.85,
+    color: palette.emptyMarkerColor,
+    emissive: palette.emptyMarkerColor,
+    emissiveIntensity: 0.55,
   });
   const emptyMarkerInstances = new THREE.InstancedMesh(
     markerGeo,
@@ -147,11 +146,10 @@ export function buildLivingCity(
     dummy.updateMatrix();
     emptyPadInstances.setMatrixAt(idx, dummy.matrix);
 
-    dummy.position.set(plot.worldX, 0.28, plot.worldZ);
+    dummy.position.set(plot.worldX, 0.2, plot.worldZ);
     dummy.updateMatrix();
     emptyMarkerInstances.setMatrixAt(idx, dummy.matrix);
 
-    // Invisible lightweight hit plane for hover tooltip
     const hitPlane = new THREE.Mesh(
       new THREE.PlaneGeometry(0.95, 0.95),
       new THREE.MeshBasicMaterial({ visible: false })
@@ -159,35 +157,25 @@ export function buildLivingCity(
     hitPlane.rotation.x = -Math.PI / 2;
     hitPlane.position.set(plot.worldX, 0.06, plot.worldZ);
     hitPlane.userData = { day: plot.day };
-    root.add(hitPlane);
+    dataLayerGroup.add(hitPlane);
     interactiveMeshes.push(hitPlane);
   });
 
   if (emptyPlots.length > 0) {
     emptyPadInstances.instanceMatrix.needsUpdate = true;
     emptyMarkerInstances.instanceMatrix.needsUpdate = true;
-    root.add(emptyPadInstances);
-    root.add(emptyMarkerInstances);
+    dataLayerGroup.add(emptyPadInstances, emptyMarkerInstances);
   }
 
-  // Active Contribution Buildings
-  const buildingRefs: Array<{
-    level: ContributionIntensity;
-    windowMats: THREE.MeshStandardMaterial[];
-    baseMats: THREE.MeshStandardMaterial[];
-  }> = [];
-
+  // Data Layer: Realistic Architectural Buildings (10 templates)
+  const windowMatsAll: THREE.MeshStandardMaterial[] = [];
   for (const plot of sceneModel.plots) {
-    if (plot.isEmpty || !plot.style) continue;
-    const built = createBuildingMesh(plot.day, plot.buildingHeight, plot.style, palette);
+    if (plot.isEmpty) continue;
+    const built = createRealisticBuilding(plot.day, plot.buildingHeight, assets);
     built.group.position.set(plot.worldX, 0, plot.worldZ);
-    root.add(built.group);
+    dataLayerGroup.add(built.group);
     interactiveMeshes.push(...built.hitMeshes);
-    buildingRefs.push({
-      level: plot.day.level,
-      windowMats: built.windowMaterials,
-      baseMats: built.baseMaterials,
-    });
+    windowMatsAll.push(...built.windowMaterials);
   }
 
   const updateEmptyMarkers = (t: number, schedule: ReadonlyMap<string, TheftScheduleEntry>) => {
@@ -199,10 +187,10 @@ export function buildLivingCity(
         dummy.position.set(plot.worldX, 0.05, plot.worldZ);
         dummy.scale.setScalar(0.18);
       } else if (state === 'stealing') {
-        dummy.position.set(plot.worldX, 0.55, plot.worldZ);
-        dummy.scale.setScalar(1.35);
+        dummy.position.set(plot.worldX, 0.42, plot.worldZ);
+        dummy.scale.setScalar(1.25);
       } else {
-        dummy.position.set(plot.worldX, 0.28 + Math.sin(t * 2.5 + i) * 0.05, plot.worldZ);
+        dummy.position.set(plot.worldX, 0.2 + Math.sin(t * 2.5 + i) * 0.04, plot.worldZ);
         dummy.rotation.y = t * 1.4 + i;
         dummy.scale.setScalar(1);
       }
@@ -216,19 +204,9 @@ export function buildLivingCity(
     const p = CITY_THEMES[mode];
     waterMat.color.set(p.waterColor);
     islandMat.color.set(p.islandBase);
-    roadMat.color.set(p.roadColor);
     padMat.color.set(p.emptyPlotColor);
-    bridgeMat.color.set(p.islandRim);
-
-    for (const ref of buildingRefs) {
-      const c = p.levelColors[ref.level];
-      const g = p.windowGlow[ref.level];
-      ref.baseMats.forEach((m) => m.color.set(c));
-      ref.windowMats.forEach((m) => {
-        m.color.set(g.color);
-        m.emissive.set(g.color);
-        m.emissiveIntensity = g.intensity;
-      });
+    for (const wm of windowMatsAll) {
+      wm.emissiveIntensity = mode === 'night' ? 0.55 : 0.15;
     }
   };
 
@@ -247,6 +225,7 @@ export function buildLivingCity(
 
   return {
     root,
+    dataLayerGroup,
     interactiveMeshes,
     applyTheme,
     updateEmptyMarkers,

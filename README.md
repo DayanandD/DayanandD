@@ -6,75 +6,71 @@
   </picture>
 </p>
 
-## 02. About
+## About
 
-```text
-$ git log --oneline -n 3
-* feat(profile): Midnight Pursuit 3D contribution city for @DayanandD
-* feat(backend): .NET Clean Architecture + Dapper & Spring Boot REST APIs
-* init(dev): Software Engineer | Backend & Full-Stack Development · Ahmedabad, India
-```
+I am **Dayanand Dongare**, a Software Engineer focused on Backend and Full-Stack Development based in Ahmedabad, India. I build web applications and backend services primarily using **C#**, **.NET**, **ASP.NET Core**, **EF Core**, **PostgreSQL**, **React**, and **TypeScript**.
 
 ---
 
-## 03. Living Contribution City
+## Contribution Activity
 
-Every active contribution day maps to a 3D isometric building across four chronological districts separated by a central canal cross and bridges.
+*Each day of the past 12 months is one building. Height and light show how many contributions that day had.*
+
+<p align="center">
+  <picture>
+    <source srcset="./output/pursuit-hero.webp" type="image/webp" />
+    <img alt="Contribution Activity — 3D Living City Pursuit" src="./output/pursuit.gif" width="100%" />
+  </picture>
+</p>
+
+<p align="center">
+  <sub>Rendered from the interactive 3D scene. Sabarmati Riverfront, Ahmedabad · © OpenStreetMap contributors. <a href="https://dayanandd.github.io/DayanandD/"><strong>Open the live 3D city to explore.</strong></a></sub>
+</p>
+
+### Pursuit Levels
+
+*A stylised animation. Empty days are 'stolen' visually; contribution data is never changed.*
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="./output/living-city-dark.svg" />
     <source media="(prefers-color-scheme: light)" srcset="./output/living-city-light.svg" />
-    <img alt="DAYANAND.D Living Contribution City" src="./output/living-city-dark.svg" width="100%" />
+    <img alt="Contribution Activity Isometric SVG" src="./output/living-city-dark.svg" width="100%" />
   </picture>
 </p>
 
+---
+
+## Contribution Summary
+
 <p align="center">
-  <a href="https://dayanandd.github.io/DayanandD/"><strong>Open the live 3D city</strong></a>
+  <img alt="Contribution Summary and Languages in Public Repositories" src="./output/contribution-summary.svg" width="100%" />
 </p>
 
 ---
 
-## 04. Midnight Pursuit
-
-A neon pursuit loops across the city road circuit while a helicopter searchlight tracks the getaway car. Visual effect only; contribution data remains unchanged.
+## Technical Skills
 
 <p align="center">
-  <img alt="Midnight Pursuit City Animation" src="./output/pursuit.gif" width="100%" />
+  <img alt="Technical Skills" src="./output/tech-arsenal.svg" width="100%" />
 </p>
 
 ---
 
-## 05. Telemetry & Language Breakdown
+## Selected Projects
 
-<p align="center">
-  <img alt="GitHub Contribution Summary and Top Languages" src="./output/contribution-summary.svg" width="100%" />
-</p>
-
----
-
-## 06. Tech Arsenal
-
-<p align="center">
-  <img alt="Technology Stack" src="./output/tech-arsenal.svg" width="100%" />
-</p>
-
----
-
-## 07. Featured Repositories
-
-| Repository | Stack | Verified Description |
+| Project | Technologies | Description |
 | :--- | :--- | :--- |
-| [**.NetCleanArchDapper**](https://github.com/DayanandD/.NetCleanArchDapper) | `C#` · `.NET` · `Dapper` | Modular, maintainable, high-performance backend template built using .NET Clean Architecture principles and Dapper ORM. |
-| [**AI_Learning_Platform**](https://github.com/DayanandD/AI_Learning_Platform) | `Java` · `Spring Boot` · `PostgreSQL` | Spring Boot 3.x REST API with PostgreSQL, JPA/Hibernate, Swagger documentation, and JWT authentication. |
-| [**MatrubhashaAI**](https://github.com/DayanandD/MatrubhashaAI) | `AI` | AI application that translates a provided blog link into the selected language. |
-| [**JobPilot**](https://github.com/DayanandD/JobPilot) | `TypeScript` · `React` · `Vite` | React + TypeScript application using Zustand, Zod, Tailwind CSS, `pdfjs-dist`, and `mammoth`. |
-| [**21skillup**](https://github.com/DayanandD/21skillup) | `TypeScript` | Full-stack application organized into `frontend/` and `backend/` modules. |
-| [**gemini-clone**](https://github.com/DayanandD/gemini-clone) | `JavaScript` · `React` · `Vite` | React + Vite web application integrating `@google/generative-ai`. |
+| [**.NetCleanArchDapper**](https://github.com/DayanandD/.NetCleanArchDapper) | `C#`, `.NET`, `Dapper` | Modular backend template built using .NET Clean Architecture principles and Dapper ORM. |
+| [**AI_Learning_Platform**](https://github.com/DayanandD/AI_Learning_Platform) | `Java`, `Spring Boot`, `PostgreSQL`, `JPA/Hibernate` | Spring Boot 3.x REST API with PostgreSQL, JPA/Hibernate, Swagger documentation, and JWT authentication. |
+| [**JobPilot**](https://github.com/DayanandD/JobPilot) | `TypeScript`, `React`, `Vite`, `Zustand`, `Zod`, `Tailwind CSS` | React and TypeScript web application using Zustand, Zod, `pdfjs-dist`, and `mammoth`. |
+| [**21skillup**](https://github.com/DayanandD/21skillup) | `TypeScript`, `React` | Full-stack application organized into `frontend/` and `backend/` modules. |
+| [**gemini-clone**](https://github.com/DayanandD/gemini-clone) | `JavaScript`, `React`, `Vite` | React and Vite web application integrating `@google/generative-ai`. |
+| [**MatrubhashaAI**](https://github.com/DayanandD/MatrubhashaAI) | `Web Application` | Translates a provided blog link into the user's selected language. |
 
 ---
 
-## 08. Connect
+## Contact
 
 - **GitHub**: [https://github.com/DayanandD](https://github.com/DayanandD)
 - **Live 3D City**: [https://dayanandd.github.io/DayanandD/](https://dayanandd.github.io/DayanandD/)

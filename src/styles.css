@@ -67,12 +67,12 @@ body,
   pointer-events: auto;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 6px;
   background: var(--hud-bg);
   backdrop-filter: blur(12px);
   border: 1px solid var(--hud-border);
   border-radius: 14px;
-  padding: 10px 14px;
+  padding: 8px 11px;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.22);
 }
 
@@ -170,6 +170,92 @@ body,
 
 .stat-cyan {
   color: #00e5ff;
+}
+
+.pursuit-stars {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: rgba(239, 51, 64, 0.14);
+  border: 1px solid rgba(239, 51, 64, 0.45);
+}
+
+.pursuit-label {
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #ef3340;
+}
+
+.stars {
+  font-size: 14px;
+  letter-spacing: 2px;
+  color: #fde047;
+}
+
+.level-buttons {
+  display: flex;
+  gap: 4px;
+}
+
+.btn-sm {
+  padding: 5px 9px;
+  font-size: 12px;
+}
+
+.btn-sm.active {
+  background: #ef3340;
+  color: #ffffff;
+  border-color: #ef3340;
+}
+
+.cam-buttons {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.letterbox {
+  position: fixed;
+  left: 0;
+  right: 0;
+  height: 44px;
+  background: #000000;
+  z-index: 5;
+  pointer-events: none;
+}
+
+.letterbox-top {
+  top: 0;
+}
+
+.letterbox-bottom {
+  bottom: 0;
+}
+
+.caption-banner {
+  position: fixed;
+  bottom: 108px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 20;
+  max-width: min(90vw, 560px);
+  text-align: center;
+  background: rgba(17, 19, 26, 0.92);
+  color: #f5f5f5;
+  border: 1px solid rgba(0, 229, 255, 0.45);
+  border-radius: 999px;
+  padding: 7px 16px;
+  font-size: 13px;
+  font-weight: 600;
+  backdrop-filter: blur(8px);
+  pointer-events: none;
+}
+
+.mobile-only {
+  display: none;
 }
 
 .badge {
@@ -347,6 +433,35 @@ body,
     top: 10px;
     left: 10px;
     right: 10px;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .mobile-only {
+    display: inline-flex;
+    margin-left: auto;
+  }
+
+  .controls {
+    display: none;
+    position: fixed;
+    left: 10px;
+    right: 10px;
+    bottom: 44px;
+    z-index: 25;
+    flex-wrap: wrap;
+    max-height: 60vh;
+    overflow-y: auto;
+  }
+
+  .controls.mobile-open {
+    display: flex;
+  }
+
+  .caption-banner {
+    bottom: 112px;
+    font-size: 12px;
+    padding: 6px 12px;
   }
 
   .hud-stats {
