@@ -6,7 +6,7 @@
     
       <rect x="28" y="58" width="102" height="54" rx="8" fill="#11131A" stroke="#1F2433"/>
       <text x="38" y="76" font-size="8.5" font-weight="600" fill="#A1A1AA">TOTAL CONTRIBUTIONS</text>
-      <text x="38" y="100" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="16" font-weight="700" fill="#EF3340">1,260</text>
+      <text x="38" y="100" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="16" font-weight="700" fill="#EF3340">1,262</text>
       <rect x="140" y="58" width="102" height="54" rx="8" fill="#11131A" stroke="#1F2433"/>
       <text x="150" y="76" font-size="8.5" font-weight="600" fill="#A1A1AA">CURRENT STREAK</text>
       <text x="150" y="100" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="16" font-weight="700" fill="#00E5FF">2 days</text>
