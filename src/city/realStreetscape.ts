@@ -221,78 +221,171 @@ export function buildRealOsmStreetscape(
     }
   }
 
-  // 5. Poly Haven CC0 Streetscape, Gardens, River Ships & Landmark Props
-  // Filter out the Sabarmati River & bridge zone (|x| < 115) for land props
-  const isOnLand = (x: number) => Math.abs(x) >= 115;
+  // 5. Poly Haven CC0 Streetscape, Gardens, River Ships & Props (verified against real OSM water, bridges & buildings)
+  const pointInPoly = (x: number, z: number, ptsPoly: readonly { x: number; z: number }[]): boolean => {
+    let inside = false;
+    for (let i = 0, j = ptsPoly.length - 1; i < ptsPoly.length; j = i++) {
+      const xi = ptsPoly[i].x, zi = ptsPoly[i].z;
+      const xj = ptsPoly[j].x, zj = ptsPoly[j].z;
+      const intersect = ((zi > z) !== (zj > z)) && (x < ((xj - xi) * (z - zi)) / (zj - zi + 1e-9) + xi);
+      if (intersect) inside = !inside;
+    }
+    return inside;
+  };
 
-  const parkCenters = osmMap.parks
-    .map((pk) => {
-      if (pk.points.length === 0) return null;
-      let sx = 0;
-      let sz = 0;
-      for (const p of pk.points) {
-        sx += p.x;
-        sz += p.z;
+  const distToSeg = (px: number, pz: number, ax: number, az: number, bx: number, bz: number): number => {
+    const dx = bx - ax, dz = bz - az;
+    const l2 = dx * dx + dz * dz;
+    if (l2 < 1e-6) return Math.hypot(px - ax, pz - az);
+    const t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / l2));
+    return Math.hypot(px - (ax + t * dx), pz - (az + t * dz));
+  };
+
+  const isInWater = (x: number, z: number): boolean => {
+    for (const wp of osmMap.waterPolygons) {
+      if (pointInPoly(x, z, wp.points)) return true;
+    }
+    for (const wl of osmMap.waterwayLines) {
+      const halfW = (wl.width ?? 120) * 0.56;
+      for (let i = 0; i < wl.points.length - 1; i++) {
+        if (distToSeg(x, z, wl.points[i].x, wl.points[i].z, wl.points[i + 1].x, wl.points[i + 1].z) < halfW) {
+          return true;
+        }
       }
-      return { x: sx / pk.points.length, z: sz / pk.points.length };
-    })
-    .filter((p): p is { x: number; z: number } => p !== null && isOnLand(p.x));
+    }
+    return false;
+  };
 
-  const gardenAnchors = parkCenters.length > 0 ? parkCenters : safeAnchors.filter((a) => isOnLand(a.x));
+  const isNearBridge = (x: number, z: number, pad = 16): boolean => {
+    for (const r of osmMap.roads) {
+      if (!r.isBridge) continue;
+      for (let i = 0; i < r.points.length - 1; i++) {
+        if (distToSeg(x, z, r.points[i].x, r.points[i].z, r.points[i + 1].x, r.points[i + 1].z) < r.width * 0.5 + pad) {
+          return true;
+        }
+      }
+    }
+    return false;
+  };
 
-  const loopSideSpots = (stride: number, offsetSide: number, maxCount: number) => {
+  const buildingBoxes = osmMap.buildings
+    .filter((b) => b.isCore)
+    .map((b) => {
+      let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+      for (const p of b.points) {
+        if (p.x < minX) minX = p.x;
+        if (p.x > maxX) maxX = p.x;
+        if (p.z < minZ) minZ = p.z;
+        if (p.z > maxZ) maxZ = p.z;
+      }
+      return { minX, maxX, minZ, maxZ, points: b.points };
+    });
+
+  const isInsideBuilding = (x: number, z: number): boolean => {
+    for (const bb of buildingBoxes) {
+      if (x >= bb.minX - 2 && x <= bb.maxX + 2 && z >= bb.minZ - 2 && z <= bb.maxZ + 2) {
+        if (pointInPoly(x, z, bb.points)) return true;
+      }
+    }
+    return false;
+  };
+
+  const isValidLandSpot = (x: number, z: number): boolean =>
+    Math.hypot(x, z) < 820 && !isInWater(x, z) && !isNearBridge(x, z, 10) && !isInsideBuilding(x, z);
+
+  // Sample 5 ship spots directly along the actual Sabarmati River waterway centerline, away from bridges
+  const riverShipSpots: { x: number; z: number; yaw: number }[] = [];
+  const mainRiver = osmMap.waterwayLines[0];
+  if (mainRiver && mainRiver.points.length >= 2) {
+    const segs: { ax: number; az: number; bx: number; bz: number; len: number }[] = [];
+    let totalLen = 0;
+    for (let i = 0; i < mainRiver.points.length - 1; i++) {
+      const a = mainRiver.points[i], b = mainRiver.points[i + 1];
+      if (Math.hypot((a.x + b.x) * 0.5, (a.z + b.z) * 0.5) > 780) continue;
+      const len = Math.hypot(b.x - a.x, b.z - a.z);
+      if (len > 1) {
+        segs.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, len });
+        totalLen += len;
+      }
+    }
+    const targetFracs = [0.12, 0.3, 0.52, 0.72, 0.88];
+    for (const frac of targetFracs) {
+      let targetD = frac * totalLen;
+      for (const s of segs) {
+        if (targetD <= s.len || s === segs[segs.length - 1]) {
+          const u = Math.max(0, Math.min(1, targetD / Math.max(s.len, 1)));
+          let sx = s.ax + (s.bx - s.ax) * u;
+          let sz = s.az + (s.bz - s.az) * u;
+          if (isNearBridge(sx, sz, 28)) {
+            sz += 38;
+          }
+          riverShipSpots.push({ x: sx, z: sz, yaw: Math.atan2(s.bx - s.ax, s.bz - s.az) });
+          break;
+        }
+        targetD -= s.len;
+      }
+    }
+  }
+
+  // Park / garden spots sampled cleanly inside each OSM park polygon
+  const gardenSpots: { x: number; z: number; yaw: number }[] = [];
+  for (let pIdx = 0; pIdx < osmMap.parks.length; pIdx++) {
+    const pk = osmMap.parks[pIdx];
+    if (pk.points.length < 3) continue;
+    let cx = 0, cz = 0;
+    for (const p of pk.points) {
+      cx += p.x;
+      cz += p.z;
+    }
+    cx /= pk.points.length;
+    cz /= pk.points.length;
+    if (isValidLandSpot(cx, cz)) {
+      gardenSpots.push({ x: cx, z: cz, yaw: pIdx * 0.8 });
+    }
+    // Add perimeter/interior points inside large parks
+    for (let k = 0; k < pk.points.length; k += Math.max(1, Math.floor(pk.points.length / 4))) {
+      const mx = (cx + pk.points[k].x) * 0.5;
+      const mz = (cz + pk.points[k].z) * 0.5;
+      if (isValidLandSpot(mx, mz)) {
+        gardenSpots.push({ x: mx, z: mz, yaw: (pIdx + k) * 0.7 });
+      }
+    }
+  }
+  if (gardenSpots.length === 0) {
+    safeAnchors.filter((a) => isValidLandSpot(a.x, a.z)).forEach((a, i) => gardenSpots.push({ x: a.x, z: a.z, yaw: i }));
+  }
+
+  // Road-side spots along ALL core drivable roads (not just the pursuit loop)
+  const roadSideSpots = (stride: number, sideDist: number, maxCount: number) => {
     const out: { x: number; z: number; yaw: number }[] = [];
-    for (let i = 0; i < pts.length - 1 && out.length < maxCount; i += stride) {
-      const a = pts[i];
-      const b = pts[(i + 1) % pts.length];
-      const mx = (a.x + b.x) * 0.5;
-      const mz = (a.z + b.z) * 0.5;
-      if (!isOnLand(mx)) continue;
-      const dx = b.x - a.x;
-      const dz = b.z - a.z;
+    for (let i = 0; i < osmMap.roads.length && out.length < maxCount; i += stride) {
+      const r = osmMap.roads[i];
+      if (!r.isDrivable || r.isBridge || r.points.length < 2) continue;
+      const a = r.points[0], b = r.points[1];
+      const mx = (a.x + b.x) * 0.5, mz = (a.z + b.z) * 0.5;
+      const dx = b.x - a.x, dz = b.z - a.z;
       const len = Math.hypot(dx, dz);
-      if (len < 4) continue;
-      const nx = (-dz / len) * offsetSide;
-      const nz = (dx / len) * offsetSide;
-      if (!isOnLand(mx + nx)) continue;
-      out.push({ x: mx + nx, z: mz + nz, yaw: Math.atan2(dx, dz) });
+      if (len < 6) continue;
+      const nx = (-dz / len) * (r.width * 0.5 + sideDist);
+      const nz = (dx / len) * (r.width * 0.5 + sideDist);
+      const px = mx + nx, pz = mz + nz;
+      if (isValidLandSpot(px, pz)) {
+        out.push({ x: px, z: pz, yaw: Math.atan2(dx, dz) });
+      }
     }
     return out;
   };
 
-  // Every square & signal node for fire hydrants & metal trash cans (dustbins)
-  const squareAndSignalSpots = [
-    ...signalNodes.filter((sn) => isOnLand(sn.x)).map((sn, i) => ({ x: sn.x, z: sn.z, yaw: i * 0.6 })),
-    ...osmMap.crossings.filter((cr) => isOnLand(cr.x)).slice(0, 12).map((cr, i) => ({ x: cr.x, z: cr.z, yaw: i * 0.8 })),
-    ...loopSideSpots(14, 6.2, 12),
+  // Every square, traffic signal, and crossing gets hydrants & dustbins on the kerb
+  const squareAndSignalSpots: { x: number; z: number; yaw: number }[] = [
+    ...signalNodes.filter((sn) => isValidLandSpot(sn.x + 3.5, sn.z)).map((sn, i) => ({ x: sn.x + 3.5, z: sn.z, yaw: i * 0.6 })),
+    ...osmMap.crossings.filter((cr) => isValidLandSpot(cr.x + 3.5, cr.z)).slice(0, 14).map((cr, i) => ({ x: cr.x + 3.5, z: cr.z, yaw: i * 0.8 })),
+    ...roadSideSpots(18, 2.2, 12),
   ];
-
-  if (assets?.buildingGltf) {
-    const landmarkSpots = [
-      { x: -195, z: -125, yaw: 0.3 },
-      { x: 205, z: 135, yaw: -0.4 },
-      { x: -210, z: 240, yaw: 1.1 },
-    ];
-    for (const sp of landmarkSpots) {
-      const clone = assets.buildingGltf.scene.clone(true);
-      clone.traverse((child) => {
-        if (child instanceof THREE.Mesh && child.material instanceof THREE.MeshStandardMaterial) {
-          child.material = child.material.clone();
-          child.material.emissiveIntensity = 0.08;
-          child.material.roughness = 0.72;
-          child.material.color.multiplyScalar(0.55);
-        }
-      });
-      const wrapped = normalizeAndScaleGltf(clone, 32);
-      wrapped.position.set(sp.x, 0.02, sp.z);
-      wrapped.rotation.y = sp.yaw;
-      group.add(wrapped);
-    }
-  }
 
   const isLowQuality = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('quality') === 'low';
   if (assets?.ferrariGltf && !isLowQuality) {
-    for (const sp of loopSideSpots(45, 5.2, 3)) {
+    for (const sp of roadSideSpots(55, 1.8, 4)) {
       const clone = assets.ferrariGltf.scene.clone(true);
       const wrapped = normalizeAndScaleGltf(clone, 2.4);
       wrapped.position.set(sp.x, 0.04, sp.z);
@@ -304,86 +397,80 @@ export function buildRealOsmStreetscape(
   const propPlacements: { id: string; targetHeight: number; yPos?: number; spots: { x: number; z: number; yaw: number }[] }[] = [
     {
       id: 'dutch_ship_large_02',
-      targetHeight: 16.0,
+      targetHeight: 17.0,
       yPos: -0.35,
-      spots: [
-        { x: -18, z: -380, yaw: 0.15 },
-        { x: 14, z: -160, yaw: -0.2 },
-        { x: -10, z: 50, yaw: 0.08 },
-        { x: 18, z: 260, yaw: -0.12 },
-        { x: -22, z: 460, yaw: 0.22 },
-      ],
+      spots: riverShipSpots,
     },
     {
       id: 'tree_small_02',
       targetHeight: 10.5,
       spots: [
-        ...osmMap.trees.filter((t) => isOnLand(t.x)).slice(0, 12).map((t, i) => ({ x: t.x, z: t.z, yaw: i * 0.7 })),
-        ...gardenAnchors.map((a, i) => ({ x: a.x + 8, z: a.z + 6, yaw: i * 0.9 })),
-        ...loopSideSpots(12, 9.5, 18),
+        ...osmMap.trees.filter((t) => isValidLandSpot(t.x, t.z)).map((t, i) => ({ x: t.x, z: t.z, yaw: i * 0.7 })),
+        ...gardenSpots.map((g, i) => ({ x: g.x + 4, z: g.z - 4, yaw: i * 0.9 })),
+        ...roadSideSpots(5, 3.2, 90),
       ],
     },
     {
       id: 'leipoldtia_schultzei',
       targetHeight: 2.2,
       spots: [
-        ...gardenAnchors.map((a, i) => ({ x: a.x - 5, z: a.z + 4, yaw: i * 1.2 })),
-        ...loopSideSpots(20, -8.5, 8),
+        ...gardenSpots.map((g, i) => ({ x: g.x - 4, z: g.z + 3, yaw: i * 1.2 })),
+        ...roadSideSpots(14, 2.6, 20),
       ],
     },
     {
       id: 'namaqualand_boulder_02',
-      targetHeight: 2.8,
+      targetHeight: 2.6,
       spots: [
-        ...gardenAnchors.map((a, i) => ({ x: a.x + 4, z: a.z - 6, yaw: i * 1.5 })),
-        ...loopSideSpots(28, 10.5, 6),
+        ...gardenSpots.map((g, i) => ({ x: g.x + 5, z: g.z + 4, yaw: i * 1.5 })),
+        ...roadSideSpots(24, 3.5, 10),
       ],
     },
     {
       id: 'wooden_picnic_table',
       targetHeight: 2.0,
-      spots: gardenAnchors.map((a, i) => ({ x: a.x + 12, z: a.z - 3, yaw: i * 0.7 })),
+      spots: gardenSpots.slice(0, 10).map((g, i) => ({ x: g.x + 2, z: g.z + 6, yaw: i * 0.7 })),
     },
     {
       id: 'outdoor_table_chair_set_01',
       targetHeight: 2.0,
-      spots: gardenAnchors.map((a, i) => ({ x: a.x - 11, z: a.z - 5, yaw: i * 1.1 })),
+      spots: gardenSpots.slice(0, 10).map((g, i) => ({ x: g.x - 6, z: g.z - 4, yaw: i * 1.1 })),
     },
     {
       id: 'round_wooden_table_01',
       targetHeight: 1.8,
-      spots: gardenAnchors.map((a, i) => ({ x: a.x + 7, z: a.z + 11, yaw: i * 0.5 })),
+      spots: gardenSpots.slice(0, 8).map((g, i) => ({ x: g.x + 7, z: g.z - 2, yaw: i * 0.5 })),
     },
     {
       id: 'CoffeeCart_01',
       targetHeight: 3.4,
-      spots: gardenAnchors.slice(0, 6).map((a, i) => ({ x: a.x - 8, z: a.z + 9, yaw: i * 1.4 })),
+      spots: gardenSpots.slice(0, 6).map((g, i) => ({ x: g.x - 2, z: g.z - 7, yaw: i * 1.4 })),
     },
     {
       id: 'fire_hydrant',
       targetHeight: 1.9,
-      spots: squareAndSignalSpots.map((s) => ({ x: s.x + 1.5, z: s.z, yaw: s.yaw })),
+      spots: squareAndSignalSpots.map((s) => ({ x: s.x + 1.2, z: s.z, yaw: s.yaw })),
     },
     {
       id: 'metal_trash_can',
       targetHeight: 1.9,
-      spots: squareAndSignalSpots.map((s) => ({ x: s.x - 1.5, z: s.z, yaw: s.yaw })),
+      spots: squareAndSignalSpots.map((s) => ({ x: s.x - 1.2, z: s.z, yaw: s.yaw })),
     },
     {
       id: 'security_camera_01',
       targetHeight: 1.4,
       yPos: 5.3,
-      spots: signalNodes.slice(0, 8).map((sn) => ({ x: sn.x, z: sn.z, yaw: 0 })),
+      spots: signalNodes.filter((sn) => isValidLandSpot(sn.x, sn.z)).slice(0, 10).map((sn) => ({ x: sn.x, z: sn.z, yaw: 0 })),
     },
     {
       id: 'WetFloorSign_01',
       targetHeight: 1.7,
-      spots: gardenAnchors.slice(0, 5).map((a, i) => ({ x: a.x + 2, z: a.z + 2, yaw: i * 0.8 })),
+      spots: gardenSpots.slice(0, 6).map((g, i) => ({ x: g.x + 1, z: g.z + 2, yaw: i * 0.8 })),
     },
     {
       id: 'covered_car',
       targetHeight: 2.8,
-      spots: loopSideSpots(16, 5.4, 14),
+      spots: roadSideSpots(12, 1.5, 32),
     },
   ];
 
