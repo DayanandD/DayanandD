@@ -56,9 +56,17 @@ export function buildRealMapCityScene(
   }));
 
   const loopPts = roadGraph.pursuitLoop.points;
-  const heliPts = loopPts
-    .filter((_, idx) => idx % 3 === 0)
-    .map((pt) => ({ x: pt.x * 0.92, z: pt.z * 0.92 }));
+  const heliPts = [
+    { x: -560, z: -500 },
+    { x: 0, z: -560 },
+    { x: 560, z: -480 },
+    { x: 580, z: 0 },
+    { x: 540, z: 500 },
+    { x: 0, z: 560 },
+    { x: -540, z: 480 },
+    { x: -580, z: 0 },
+    { x: -560, z: -500 },
+  ];
 
   return {
     isRealOsmMap: true,

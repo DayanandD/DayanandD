@@ -1,16 +1,18 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { loadRealisticCityAssets } from './assets/assetRegistry.ts';
 import { buildLivingCity } from './city/cityBuilder.ts';
 import { buildCitySceneModel } from './city/sceneModel.ts';
 import { buildStreetscape } from './city/streetscape.ts';
 import { createProceduralTextures } from './city/textures.ts';
-import { CITY_THEMES } from './city/themes.ts';
+import { CITY_THEMES, TIME_OF_DAY_PRESETS, type TimeOfDay } from './city/themes.ts';
 import { validateContributionData } from './github/validation.ts';
 import { parseOsmSnapshot } from './map/osmLoader.ts';
 import { buildRealMapCityScene } from './map/realMapScene.ts';
@@ -42,11 +44,11 @@ declare global {
 }
 
 const LEVEL_TIME_WINDOWS: Record<Exclude<PursuitLevel, 0>, number> = {
-  1: 5.0,
-  2: 14.0,
-  3: 22.0,
-  4: 30.0,
-  5: 38.0,
+  1: 8.0,
+  2: 26.0,
+  3: 46.0,
+  4: 68.0,
+  5: 90.0,
 };
 
 async function loadRealContributionData(): Promise<ContributionCalendarData> {
@@ -106,9 +108,17 @@ async function bootstrap(): Promise<void> {
 
   const selectQuality = document.getElementById('select-quality') as HTMLSelectElement;
   const btnTags = document.getElementById('btn-tags') as HTMLButtonElement;
+  const btnHudToggle = document.getElementById('btn-hud-toggle') as HTMLButtonElement;
+  const pursuitHudPanel = document.getElementById('pursuit-hud-panel') as HTMLElement;
+  const hudSpeedEl = document.getElementById('hud-speed') as HTMLElement;
+  const hudUnitsEl = document.getElementById('hud-units') as HTMLElement;
+  const hudOutcomeEl = document.getElementById('hud-outcome') as HTMLElement;
+  const hudEvadeFillEl = document.getElementById('hud-evade-fill') as HTMLElement;
+  const minimapCanvas = document.getElementById('minimap-canvas') as HTMLCanvasElement | null;
+  const minimapCtx = minimapCanvas?.getContext('2d') ?? null;
   const btnPause = document.getElementById('btn-pause') as HTMLButtonElement;
   const btnSound = document.getElementById('btn-sound') as HTMLButtonElement;
-  const btnTheme = document.getElementById('btn-theme') as HTMLButtonElement;
+  const selectTod = document.getElementById('select-tod') as HTMLSelectElement;
   const btnResetCam = document.getElementById('btn-reset-cam') as HTMLButtonElement;
   const btnReadmePreview = document.getElementById('btn-readme-preview') as HTMLButtonElement;
   const readmeModal = document.getElementById('readme-modal') as HTMLDivElement;
@@ -144,11 +154,17 @@ async function bootstrap(): Promise<void> {
   scene.environmentIntensity = assets.nightHdri ? 0.85 : 0.42;
   pmrem.dispose();
   const initialPalette = CITY_THEMES[currentTheme];
-  const fogDensity = isRealMap ? 0.00052 : 0.0065;
+  const fogDensity = isRealMap ? TIME_OF_DAY_PRESETS.night.fogDensity : 0.0065;
   scene.background = assets.nightHdri ? envRT.texture : new THREE.Color(initialPalette.background);
   scene.backgroundBlurriness = assets.nightHdri ? 0.08 : 0;
   scene.backgroundIntensity = assets.nightHdri ? 0.65 : 1;
-  scene.fog = new THREE.FogExp2(initialPalette.fogColor, fogDensity);
+  scene.fog = new THREE.FogExp2(TIME_OF_DAY_PRESETS.night.fogColor, fogDensity);
+
+  // Physical Preetham Sky dome for realistic Daylight, Golden Hour, and Dusk
+  const sky = new Sky();
+  sky.scale.setScalar(9000);
+  sky.visible = false;
+  scene.add(sky);
 
   // Starfield sky backdrop
   const starGeo = new THREE.BufferGeometry();
@@ -210,7 +226,7 @@ async function bootstrap(): Promise<void> {
   const pursuit = createPursuitActors(sceneModel, assets);
   scene.add(pursuit.group);
 
-  // Post-processing Composer (restrained selective bloom)
+  // Post-processing Composer (restrained selective bloom + SMAA anti-aliasing)
   const composer = new EffectComposer(renderer);
   const renderPass = new RenderPass(scene, camera);
   const bloomPass = new UnrealBloomPass(
@@ -219,9 +235,11 @@ async function bootstrap(): Promise<void> {
     0.35,
     0.88
   );
+  const smaaPass = new SMAAPass(window.innerWidth, window.innerHeight);
   const outputPass = new OutputPass();
   composer.addPass(renderPass);
   composer.addPass(bloomPass);
+  composer.addPass(smaaPass);
   composer.addPass(outputPass);
 
   const applyQuality = (tier: QualityTier) => {
@@ -234,6 +252,7 @@ async function bootstrap(): Promise<void> {
     sunLight.castShadow = cfg.shadows;
     bloomPass.enabled = cfg.bloom;
     bloomPass.strength = cfg.bloomStrength;
+    smaaPass.enabled = tier === 'high' || tier === 'cinematic';
   };
   applyQuality(qualityTier);
 
@@ -311,24 +330,55 @@ async function bootstrap(): Promise<void> {
     btnSound.textContent = enabled ? 'Sound: On' : 'Sound: Off';
   });
 
-  const setTheme = (mode: ThemeMode) => {
+  const setTimeOfDay = (tod: TimeOfDay) => {
+    const preset = TIME_OF_DAY_PRESETS[tod];
+    const mode: ThemeMode = tod === 'night' || tod === 'dusk' ? 'night' : 'day';
     currentTheme = mode;
     document.body.setAttribute('data-theme', mode);
-    const p = CITY_THEMES[mode];
-    scene.background =
-      mode === 'night' && assets.nightHdri ? envRT.texture : new THREE.Color(p.background);
-    scene.fog = new THREE.FogExp2(p.fogColor, fogDensity);
-    ambientLight.color.set(p.ambientColor);
-    ambientLight.intensity = p.ambientIntensity;
-    hemiLight.color.set(p.hemiSky);
-    hemiLight.groundColor.set(p.hemiGround);
-    sunLight.color.set(p.sunColor);
-    sunLight.intensity = p.sunIntensity;
-    starPoints.visible = mode === 'night';
+
+    const phi = THREE.MathUtils.degToRad(90 - preset.sunElevationDeg);
+    const theta = THREE.MathUtils.degToRad(preset.sunAzimuthDeg);
+    const sunDir = new THREE.Vector3().setFromSphericalCoords(1, phi, theta);
+
+    sky.visible = preset.usePhysicalSky;
+    if (preset.usePhysicalSky) {
+      const uniforms = sky.material.uniforms;
+      uniforms['turbidity'].value = preset.skyTurbidity;
+      uniforms['rayleigh'].value = preset.skyRayleigh;
+      uniforms['mieCoefficient'].value = 0.004;
+      uniforms['mieDirectionalG'].value = 0.8;
+      uniforms['sunPosition'].value.copy(sunDir);
+      scene.background = null;
+      scene.environmentIntensity = tod === 'day' ? 0.35 : 0.5;
+    } else {
+      scene.background = assets.nightHdri ? envRT.texture : new THREE.Color(CITY_THEMES.night.background);
+      scene.environmentIntensity = assets.nightHdri ? 0.85 : 0.42;
+    }
+
+    scene.fog = new THREE.FogExp2(preset.fogColor, isRealMap ? preset.fogDensity : 0.0065);
+    ambientLight.color.set(preset.ambientColor);
+    ambientLight.intensity = preset.ambientIntensity;
+    hemiLight.color.set(preset.hemiSky);
+    hemiLight.groundColor.set(preset.hemiGround);
+    hemiLight.intensity = preset.hemiIntensity;
+    sunLight.color.set(preset.sunColor);
+    sunLight.intensity = preset.sunIntensity;
+    const sunDist = isRealMap ? 720 : 58;
+    sunLight.position.copy(sunDir).multiplyScalar(sunDist);
+    rimLight.intensity = tod === 'night' ? 0.65 : 0.12;
+    renderer.toneMappingExposure = preset.exposure;
+    bloomPass.threshold = preset.bloomThreshold;
+    bloomPass.strength = QUALITY_PRESETS[qualityTier].bloom ? preset.bloomStrength : 0;
+
+    starPoints.visible = tod === 'night';
     city.applyTheme(mode);
-    btnTheme.textContent = mode === 'night' ? 'Day Mode' : 'Night Mode';
+    selectTod.value = tod;
   };
-  btnTheme.addEventListener('click', () => setTheme(currentTheme === 'night' ? 'day' : 'night'));
+  selectTod.addEventListener('change', () => setTimeOfDay(selectTod.value as TimeOfDay));
+  const initialTod = new URLSearchParams(window.location.search).get('tod') as TimeOfDay | null;
+  if (initialTod && initialTod in TIME_OF_DAY_PRESETS) {
+    setTimeOfDay(initialTod);
+  }
 
   btnResetCam.addEventListener('click', () => {
     cameraMode = 'overview';
@@ -364,7 +414,8 @@ async function bootstrap(): Promise<void> {
     raycaster.setFromCamera(pointer, camera);
     const hits = raycaster.intersectObjects(city.interactiveMeshes, false);
     if (hits.length > 0) {
-      const day = hits[0].object.userData.day as ContributionDay | undefined;
+      const ud = hits[0].object.userData as { day?: ContributionDay; plot?: { day?: ContributionDay } };
+      const day = ud.day ?? ud.plot?.day;
       if (day) {
         tooltipEl.innerHTML = `<strong>${day.date}</strong> · ${day.count} contribution${day.count === 1 ? '' : 's'}${day.count === 0 ? ' (Empty Plot)' : ''}`;
         tooltipEl.style.left = `${event.clientX}px`;
@@ -391,8 +442,72 @@ async function bootstrap(): Promise<void> {
   };
   window.addEventListener('resize', onResize);
 
+  let hudVisible = true;
+  btnHudToggle?.addEventListener('click', () => {
+    hudVisible = !hudVisible;
+    pursuitHudPanel.classList.toggle('hidden', !hudVisible);
+    btnHudToggle.textContent = hudVisible ? 'HUD: On' : 'HUD: Off';
+  });
+
+  const drawMinimap = (units: readonly { kind: string; x: number; z: number }[]) => {
+    if (!minimapCtx || !minimapCanvas || !hudVisible) return;
+    const w = minimapCanvas.width;
+    const h = minimapCanvas.height;
+    const { minX, maxX, minZ, maxZ } = sceneModel.bounds;
+    const span = Math.max(maxX - minX, maxZ - minZ, 1);
+    const toMap = (x: number, z: number): [number, number] => [
+      ((x - minX) / span) * (w - 16) + 8,
+      ((z - minZ) / span) * (h - 16) + 8,
+    ];
+
+    minimapCtx.clearRect(0, 0, w, h);
+    minimapCtx.fillStyle = '#090d16';
+    minimapCtx.fillRect(0, 0, w, h);
+
+    // Sabarmati River band
+    minimapCtx.strokeStyle = '#0e4a6f';
+    minimapCtx.lineWidth = 8;
+    minimapCtx.beginPath();
+    const [rx1, ry1] = toMap(-40, minZ);
+    const [rx2, ry2] = toMap(40, maxZ);
+    minimapCtx.moveTo(rx1, ry1);
+    minimapCtx.lineTo(rx2, ry2);
+    minimapCtx.stroke();
+
+    // Closed 4-district pursuit route
+    const pts = sceneModel.pursuitLoop.points;
+    if (pts.length > 1) {
+      minimapCtx.strokeStyle = 'rgba(148, 163, 184, 0.55)';
+      minimapCtx.lineWidth = 1.5;
+      minimapCtx.beginPath();
+      pts.forEach((p, idx) => {
+        const [mx, my] = toMap(p.x, p.z);
+        if (idx === 0) minimapCtx.moveTo(mx, my);
+        else minimapCtx.lineTo(mx, my);
+      });
+      minimapCtx.closePath();
+      minimapCtx.stroke();
+    }
+
+    // Units
+    for (const u of units) {
+      const [ux, uy] = toMap(u.x, u.z);
+      minimapCtx.fillStyle =
+        u.kind === 'thief'
+          ? '#EF3340'
+          : u.kind === 'police'
+            ? '#00E5FF'
+            : u.kind === 'tank'
+              ? '#F59E0B'
+              : '#E2E8F0';
+      minimapCtx.beginPath();
+      minimapCtx.arc(ux, uy, u.kind === 'thief' ? 3.5 : 2.5, 0, Math.PI * 2);
+      minimapCtx.fill();
+    }
+  };
+
   const stepAndRender = (tSec: number, dt: number, modeOverride?: CameraMode) => {
-    if (tSec >= 47.5 || tSec < 0.5) {
+    if (tSec >= 114 || tSec < 0.5) {
       streetscape.restoreScenery();
       pursuit.effects.restoreAll();
     }
@@ -400,7 +515,14 @@ async function bootstrap(): Promise<void> {
     const state = pursuit.update(tSec, dt, textures, (ix, iz) => {
       streetscape.applySceneryDamage(ix, iz);
     });
+    pursuit.effects.clearWhenIdle(state.level > 0);
     streetscape.update(tSec, dt, state.level, state.heliPos);
+
+    hudSpeedEl.textContent = `${state.thiefKmh} km/h`;
+    hudUnitsEl.textContent = `${state.activeUnitsCount}`;
+    hudOutcomeEl.textContent = state.outcome.label;
+    hudEvadeFillEl.style.width = `${Math.round(state.outcome.evadeProgress * 100)}%`;
+    drawMinimap(state.units);
 
     const dir = applyCameraDirector(camera, controls.target, {
       mode: modeOverride ?? cameraMode,

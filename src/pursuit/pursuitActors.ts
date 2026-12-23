@@ -8,10 +8,14 @@ import type { CitySceneModel } from '../types.ts';
 import { PursuitEffectsSystem } from './effects.ts';
 import {
   firingEventsAt,
+  hazardsAt,
   pursuitLevelAt,
+  pursuitOutcomeAt,
   searchlightAt,
   unitsAt,
   type PursuitLevel,
+  type PursuitOutcome,
+  type PursuitUnitPose,
   type SearchlightState,
 } from './timeline.ts';
 
@@ -80,6 +84,10 @@ export interface PursuitActorsSystem {
     heliPos: { x: number; y: number; z: number } | null;
     tankPos: { x: number; z: number; turretYaw: number } | null;
     isFiring: boolean;
+    thiefKmh: number;
+    activeUnitsCount: number;
+    outcome: PursuitOutcome;
+    units: readonly PursuitUnitPose[];
   };
   dispose: () => void;
 }
@@ -193,6 +201,14 @@ export function createPursuitActors(
     new THREE.Vector3(0, 0, 0),
     new THREE.Vector3(0, 1, 0),
   ]);
+  // Spike-strip hazard mesh (reused when hazardsAt(t) is active)
+  const spikeMesh = new THREE.Mesh(
+    new THREE.BoxGeometry(isRealMap ? 7.5 : 2.2, 0.14, 0.65),
+    new THREE.MeshStandardMaterial({ color: '#F59E0B', emissive: '#D97706', emissiveIntensity: 0.6, metalness: 0.6, roughness: 0.3 })
+  );
+  spikeMesh.visible = false;
+  group.add(spikeMesh);
+
   const tracerLine = new THREE.Line(tracerGeo, tracerMat);
   tracerLine.visible = false;
   group.add(tracerLine);
@@ -337,7 +353,30 @@ export function createPursuitActors(
       muzzleLight.intensity = 0;
     }
 
-    return { level, searchlight, thiefPos, heliPos, tankPos, isFiring: firing.length > 0 };
+    const activeHazards = hazardsAt(t, sceneModel);
+    if (activeHazards.length > 0) {
+      const hz = activeHazards[0];
+      spikeMesh.visible = true;
+      spikeMesh.position.set(hz.x, 0.12, hz.z);
+      spikeMesh.rotation.y = hz.yaw + Math.PI / 2;
+    } else {
+      spikeMesh.visible = false;
+    }
+
+    const outcome = pursuitOutcomeAt(t);
+    const thiefUnit = activeUnits.find((u) => u.kind === 'thief');
+    return {
+      level,
+      searchlight,
+      thiefPos,
+      heliPos,
+      tankPos,
+      isFiring: firing.length > 0 || outcome.pitContactActive,
+      thiefKmh: thiefUnit?.kmh ?? 110,
+      activeUnitsCount: Math.max(0, activeUnits.length - 1),
+      outcome,
+      units: activeUnits,
+    };
   };
 
   const dispose = () => {

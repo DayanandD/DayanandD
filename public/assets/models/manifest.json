@@ -1,0 +1,95 @@
+{
+  "note": "Original Blender-built models (procedural hard-surface, PBR factors, no image textures). Stylised-detailed, NOT photorealistic.",
+  "license": "Original work, no third-party assets",
+  "models": [
+    {
+      "file": "traffic_signal.glb",
+      "triangles": 6672,
+      "sizeMeters": [
+        4.6,
+        6.14,
+        0.68
+      ],
+      "clips": [
+        "Signal_Amber",
+        "Signal_Green",
+        "Signal_Red"
+      ],
+      "textures": 0,
+      "materials": 7,
+      "KB": 238
+    },
+    {
+      "file": "street_lamp.glb",
+      "triangles": 1820,
+      "sizeMeters": [
+        2.48,
+        8.66,
+        0.5
+      ],
+      "clips": [
+        "LampOn",
+        "LampOff"
+      ],
+      "textures": 0,
+      "materials": 4,
+      "KB": 55
+    },
+    {
+      "file": "bus_shelter.glb",
+      "triangles": 5156,
+      "sizeMeters": [
+        5.37,
+        2.65,
+        1.77
+      ],
+      "clips": [],
+      "textures": 0,
+      "materials": 7,
+      "KB": 173
+    },
+    {
+      "file": "police_suv.glb",
+      "triangles": 28820,
+      "sizeMeters": [
+        2.2,
+        2.05,
+        4.9
+      ],
+      "clips": [
+        "WheelSpin"
+      ],
+      "textures": 0,
+      "materials": 14,
+      "KB": 563
+    },
+    {
+      "file": "ambulance.glb",
+      "triangles": 28134,
+      "sizeMeters": [
+        2.42,
+        3.12,
+        5.73
+      ],
+      "clips": [
+        "WheelSpin"
+      ],
+      "textures": 0,
+      "materials": 16,
+      "KB": 583
+    },
+    {
+      "file": "sedan.glb",
+      "triangles": 27112,
+      "sizeMeters": [
+        2.16,
+        1.47,
+        4.81
+      ],
+      "clips": [],
+      "textures": 0,
+      "materials": 11,
+      "KB": 488
+    }
+  ]
+}

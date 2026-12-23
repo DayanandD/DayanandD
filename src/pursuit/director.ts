@@ -90,30 +90,38 @@ export function applyCameraDirector(
   }
 
   const camScale = input.bounds.cityWidth > 150 ? 2.5 : 1;
+  const desiredPos = camera.position.clone();
+  const desiredTarget = controlsTarget.clone();
 
   if (effectiveMode === 'followThief') {
     const backX = input.thiefPos.x - Math.sin(input.thiefPos.yaw) * 11 * camScale;
     const backZ = input.thiefPos.z - Math.cos(input.thiefPos.yaw) * 11 * camScale;
-    camera.position.set(backX, 5.2 * camScale, backZ);
-    controlsTarget.set(input.thiefPos.x, 1.5 * camScale, input.thiefPos.z);
+    desiredPos.set(backX, 5.2 * camScale, backZ);
+    desiredTarget.set(input.thiefPos.x, 1.5 * camScale, input.thiefPos.z);
   } else if (effectiveMode === 'helicopter' && input.heliPos) {
-    camera.position.set(
+    desiredPos.set(
       input.heliPos.x + 12 * camScale,
       input.heliPos.y + 4 * camScale,
       input.heliPos.z + 12 * camScale
     );
-    controlsTarget.set(input.thiefPos.x, 1.5 * camScale, input.thiefPos.z);
+    desiredTarget.set(input.thiefPos.x, 1.5 * camScale, input.thiefPos.z);
   } else if (effectiveMode === 'tank' && input.tankPos) {
     const bx = input.tankPos.x - Math.sin(input.tankPos.turretYaw) * 9 * camScale;
-    const bz = input.tankPos.z - Math.cos(input.tankPos.turretYaw) * 9;
-    camera.position.set(bx, 4.4, bz);
-    controlsTarget.set(input.thiefPos.x, 1.1, input.thiefPos.z);
+    const bz = input.tankPos.z - Math.cos(input.tankPos.turretYaw) * 9 * camScale;
+    desiredPos.set(bx, 4.4 * camScale, bz);
+    desiredTarget.set(input.thiefPos.x, 1.1 * camScale, input.thiefPos.z);
   } else if (input.mode === 'cinematic') {
     const ov = computeOverviewCamera(input.bounds, input.aspect, 35);
     const orbitAngle = input.tSec * 0.14;
     const r = Math.hypot(ov.position.x, ov.position.z);
-    camera.position.set(Math.sin(orbitAngle) * r, ov.position.y, Math.cos(orbitAngle) * r);
-    controlsTarget.copy(ov.target);
+    desiredPos.set(Math.sin(orbitAngle) * r, ov.position.y, Math.cos(orbitAngle) * r);
+    desiredTarget.copy(ov.target);
+  }
+
+  if (effectiveMode !== 'overview' || input.mode === 'cinematic') {
+    const blend = input.reducedMotion ? 1.0 : 0.18;
+    camera.position.lerp(desiredPos, blend);
+    controlsTarget.lerp(desiredTarget, blend);
   }
 
   if (input.isFiring && !input.reducedMotion && input.mode !== 'overview') {

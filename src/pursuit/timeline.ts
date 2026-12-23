@@ -1,7 +1,7 @@
 import type { VehicleKind } from '../models/types.ts';
 import type { CityPlotModel, CityRoadLoop, CitySceneModel } from '../types.ts';
 
-export const LOOP_SECONDS = 50;
+export const LOOP_SECONDS = 120;
 
 export type PursuitLevel = 0 | 1 | 2 | 3 | 4 | 5;
 
@@ -11,17 +11,45 @@ export interface VehiclePose {
   readonly z: number;
   readonly yaw: number;
   readonly speed: number;
+  readonly kmh: number;
   readonly driftAngle: number;
+  readonly isBoosting?: boolean;
+  readonly tyreSmoke?: boolean;
 }
 
 export interface PursuitUnitPose extends VehiclePose {
   readonly id: string;
   readonly kind: VehicleKind;
+  readonly role?: 'chase' | 'flank' | 'roadblock' | 'chokepoint' | 'patrol';
   readonly sirenPhase?: 'red' | 'blue';
   readonly turretYaw?: number;
   readonly rotorAngle?: number;
   readonly firing?: boolean;
   readonly hasSearchlight?: boolean;
+}
+
+export interface RoadblockState {
+  readonly id: string;
+  readonly x: number;
+  readonly z: number;
+  readonly yaw: number;
+  readonly active: boolean;
+}
+
+export interface HazardState {
+  readonly id: string;
+  readonly kind: 'spike-strip';
+  readonly x: number;
+  readonly z: number;
+  readonly yaw: number;
+  readonly active: boolean;
+}
+
+export interface PursuitOutcome {
+  readonly phase: 'calm' | 'active' | 'cooldown' | 'escaped' | 'caught';
+  readonly evadeProgress: number;
+  readonly label: string;
+  readonly pitContactActive: boolean;
 }
 
 export interface FiringEvent {
@@ -62,6 +90,16 @@ function wrapTime(t: number): number {
   return m < 0 ? m + LOOP_SECONDS : m;
 }
 
+function computeLoopLength(loop: CityRoadLoop): number {
+  let total = 0;
+  for (let i = 0; i < loop.points.length; i++) {
+    const a = loop.points[i];
+    const b = loop.points[(i + 1) % loop.points.length];
+    total += Math.hypot(b.x - a.x, b.z - a.z);
+  }
+  return total;
+}
+
 function sampleClosedLoop(
   loop: CityRoadLoop,
   progress01: number
@@ -93,7 +131,7 @@ function sampleClosedLoop(
       const x = a.x + (b.x - a.x) * localT;
       const z = a.z + (b.z - a.z) * localT;
       const yaw = Math.atan2(b.x - a.x, b.z - a.z);
-      const nearCorner = Math.min(localT, 1 - localT) < 0.18 ? 1 : 0;
+      const nearCorner = Math.min(localT, 1 - localT) < 0.2 ? 1 : 0;
       return { x, z, yaw, cornerFactor: nearCorner };
     }
     dist -= len;
@@ -104,41 +142,109 @@ function sampleClosedLoop(
 
 export function pursuitLevelAt(t: number): PursuitLevel {
   const wt = wrapTime(t);
-  if (wt < 3) return 0;
-  if (wt < 11) return 1;
-  if (wt < 19) return 2;
-  if (wt < 27) return 3;
-  if (wt < 35) return 4;
-  if (wt < 43) return 5;
-  if (wt < 45.5) return 3;
-  if (wt < 47.5) return 1;
+  if (wt < 5) return 0;
+  if (wt < 22) return 1;
+  if (wt < 42) return 2;
+  if (wt < 64) return 3;
+  if (wt < 86) return 4;
+  if (wt < 104) return 5;
+  if (wt < 111) return 3;
+  if (wt < 116) return 1;
   return 0;
+}
+
+export function pursuitOutcomeAt(t: number): PursuitOutcome {
+  const wt = wrapTime(t);
+  const pitContactActive = wt >= 84.0 && wt <= 85.8;
+  if (wt < 5) {
+    return { phase: 'calm', evadeProgress: 0, label: 'PATROL IDLE', pitContactActive: false };
+  }
+  if (wt < 104) {
+    return {
+      phase: 'active',
+      evadeProgress: Math.min(0.65, (wt - 5) / 140),
+      label: pitContactActive ? 'PIT CONTACT' : 'PURSUIT ACTIVE',
+      pitContactActive,
+    };
+  }
+  if (wt < 111) {
+    return {
+      phase: 'cooldown',
+      evadeProgress: (wt - 104) / 7,
+      label: 'COOLDOWN · EVADING',
+      pitContactActive: false,
+    };
+  }
+  if (wt < 116) {
+    return {
+      phase: 'escaped',
+      evadeProgress: 1,
+      label: 'ESCAPED',
+      pitContactActive: false,
+    };
+  }
+  return { phase: 'calm', evadeProgress: 0, label: 'AREA CLEAR', pitContactActive: false };
 }
 
 export function speechAt(t: number): SpeechLine | null {
   const wt = wrapTime(t);
-  if (wt >= 3.5 && wt < 8.5) return { level: 1, line: 'Pull over. This is the police.' };
-  if (wt >= 11.5 && wt < 16.5) return { level: 2, line: 'Armoured unit deployed.' };
-  if (wt >= 19.5 && wt < 24.5) return { level: 3, line: 'Air support is overhead.' };
-  if (wt >= 27.5 && wt < 32.5) return { level: 4, line: 'Air unit engaging road perimeter.' };
-  if (wt >= 35.5 && wt < 41.5) return { level: 5, line: 'All units, maximum response.' };
+  if (wt >= 6 && wt < 13) return { level: 1, line: 'Pull over. Suspect fleeing north-west.' };
+  if (wt >= 23 && wt < 30) return { level: 2, line: 'Armoured unit holding bridge chokepoint.' };
+  if (wt >= 43 && wt < 50) return { level: 3, line: 'Air support tracking across Sabarmati.' };
+  if (wt >= 65 && wt < 72) return { level: 4, line: 'Roadblock and spike strip deployed ahead.' };
+  if (wt >= 87 && wt < 94) return { level: 5, line: 'All units, box-in and maximum response.' };
+  if (wt >= 111 && wt < 115.5) return { level: 1, line: 'Suspect evaded perimeter. Cooldown complete.' };
   return null;
 }
 
 export function thiefPoseAt(t: number, loop: CityRoadLoop): VehiclePose {
   const wt = wrapTime(t);
-  // 2 full laps per 50s loop so t=0 and t=50 match seamlessly
-  const progress = (wt * 2) / LOOP_SECONDS;
+  // 1 full 6.29 km 4-district tour per 120s loop so t=0 and t=120 match seamlessly
+  const progress = wt / LOOP_SECONDS;
   const sample = sampleClosedLoop(loop, progress);
-  const driftAngle = sample.cornerFactor * Math.sin(progress * Math.PI * 16) * 0.22;
+  const driftAngle = sample.cornerFactor * Math.sin(progress * Math.PI * 24) * 0.24;
+  const isBoosting = sample.cornerFactor === 0 && (Math.floor(wt / 9) % 3 === 1);
+  const kmh = sample.cornerFactor ? 64 : isBoosting ? 152 : 112;
+
   return {
     x: sample.x,
-    y: 0.02,
+    y: 0.04,
     z: sample.z,
     yaw: sample.yaw,
-    speed: 1.0,
+    speed: kmh / 112,
+    kmh,
     driftAngle,
+    isBoosting,
+    tyreSmoke: sample.cornerFactor > 0 && wt >= 5 && wt < 111,
   };
+}
+
+export function roadblocksAt(t: number, sceneModel: CitySceneModel): readonly RoadblockState[] {
+  const wt = wrapTime(t);
+  const blocks: RoadblockState[] = [];
+  if (wt >= 48 && wt <= 61) {
+    const p = sampleClosedLoop(sceneModel.pursuitLoop, 56 / LOOP_SECONDS);
+    blocks.push({ id: 'rb-1', x: p.x, z: p.z, yaw: p.yaw + Math.PI / 2, active: true });
+  }
+  if (wt >= 88 && wt <= 101) {
+    const p = sampleClosedLoop(sceneModel.pursuitLoop, 96 / LOOP_SECONDS);
+    blocks.push({ id: 'rb-2', x: p.x, z: p.z, yaw: p.yaw + Math.PI / 2, active: true });
+  }
+  return blocks;
+}
+
+export function hazardsAt(t: number, sceneModel: CitySceneModel): readonly HazardState[] {
+  const wt = wrapTime(t);
+  const hazards: HazardState[] = [];
+  if (wt >= 66 && wt <= 77) {
+    const p = sampleClosedLoop(sceneModel.pursuitLoop, 72 / LOOP_SECONDS);
+    hazards.push({ id: 'spike-1', kind: 'spike-strip', x: p.x, z: p.z, yaw: p.yaw, active: true });
+  }
+  if (wt >= 92 && wt <= 102) {
+    const p = sampleClosedLoop(sceneModel.pursuitLoop, 98 / LOOP_SECONDS);
+    hazards.push({ id: 'spike-2', kind: 'spike-strip', x: p.x, z: p.z, yaw: p.yaw, active: true });
+  }
+  return hazards;
 }
 
 export function unitsAt(t: number, sceneModel: CitySceneModel): readonly PursuitUnitPose[] {
@@ -158,39 +264,63 @@ export function unitsAt(t: number, sceneModel: CitySceneModel): readonly Pursuit
   const sirenA: 'red' | 'blue' = Math.floor(wt * 2.5) % 2 === 0 ? 'red' : 'blue';
   const sirenB: 'red' | 'blue' = sirenA === 'red' ? 'blue' : 'red';
 
-  // L1-L4: 2 Police Cruisers
+  // L1-L4: 2 Police Cruisers (chase + flanking)
   if (level >= 1 && level <= 4) {
     for (let i = 0; i < 2; i++) {
-      const lag = 1.05 + i * 0.78 + Math.sin(wt * 0.6 + i) * 0.1;
-      const p = sampleClosedLoop(sceneModel.pursuitLoop, (wrapTime(wt - lag) * 2) / LOOP_SECONDS);
+      const lag = 1.6 + i * 1.1 + Math.sin(wt * 0.5 + i) * 0.15;
+      const p = sampleClosedLoop(sceneModel.pursuitLoop, wrapTime(wt - lag) / LOOP_SECONDS);
+      const flankOffset = i === 1 ? 2.4 : 0;
+      const nx = Math.cos(p.yaw) * flankOffset;
+      const nz = -Math.sin(p.yaw) * flankOffset;
       units.push({
         id: `police-${i + 1}`,
         kind: 'police',
-        x: p.x,
-        y: 0.02,
-        z: p.z,
+        role: i === 0 ? 'chase' : 'flank',
+        x: p.x + nx,
+        y: 0.04,
+        z: p.z + nz,
         yaw: p.yaw,
         speed: 0.96,
+        kmh: Math.round(thief.kmh * 0.96),
         driftAngle: p.cornerFactor * 0.12,
         sirenPhase: i === 0 ? sirenA : sirenB,
       });
     }
   }
 
-  // L2-L5: Army Tank (turret tracks thief, fires in L2+)
+  // Static roadblock cruisers
+  const blocks = roadblocksAt(wt, sceneModel);
+  blocks.forEach((rb, idx) => {
+    units.push({
+      id: `roadblock-cruiser-${idx + 1}`,
+      kind: 'police',
+      role: 'roadblock',
+      x: rb.x,
+      y: 0.04,
+      z: rb.z,
+      yaw: rb.yaw,
+      speed: 0,
+      kmh: 0,
+      driftAngle: 0,
+      sirenPhase: sirenA,
+    });
+  });
+
+  // L2-L5: Army Tank holds bridge chokepoint and tracks thief
   if (level >= 2) {
-    const tankLag = 2.85;
-    const tp = sampleClosedLoop(sceneModel.pursuitLoop, (wrapTime(wt - tankLag) * 2) / LOOP_SECONDS);
-    const turretYaw = Math.atan2(thief.x - tp.x, thief.z - tp.z);
-    const tankFiring = (wt >= 13 && wt <= 18.5 && Math.floor(wt * 1.5) % 3 === 0);
+    const choke = (sceneModel as any).roadGraph?.chokepointPos ?? sampleClosedLoop(sceneModel.pursuitLoop, 0.35);
+    const turretYaw = Math.atan2(thief.x - choke.x, thief.z - choke.z);
+    const tankFiring = wt >= 28 && wt <= 40 && Math.floor(wt * 1.4) % 3 === 0;
     units.push({
       id: 'tank-1',
       kind: 'tank',
-      x: tp.x,
-      y: 0.02,
-      z: tp.z,
-      yaw: tp.yaw,
-      speed: 0.75,
+      role: 'chokepoint',
+      x: choke.x,
+      y: 0.04,
+      z: choke.z,
+      yaw: 0,
+      speed: 0,
+      kmh: 0,
       driftAngle: 0,
       turretYaw,
       firing: tankFiring,
@@ -203,17 +333,19 @@ export function unitsAt(t: number, sceneModel: CitySceneModel): readonly Pursuit
     const isAttack = level >= 4 && h === 1;
     const offset = h * 0.28;
     const hp = sampleClosedLoop(sceneModel.helicopterLoop, wt / LOOP_SECONDS + offset);
-    const attackFiring = isAttack && (Math.floor(wt * 2) % 3 === 0);
+    const attackFiring = isAttack && Math.floor(wt * 2) % 3 === 0;
     units.push({
       id: isAttack ? 'attack-heli-1' : `police-heli-${h + 1}`,
       kind: isAttack ? 'attackHeli' : 'policeHeli',
+      role: 'patrol',
       x: hp.x,
       y: 11.2 + h * 1.1 + Math.sin((wt / LOOP_SECONDS) * Math.PI * 2 + h) * 0.4,
       z: hp.z,
       yaw: isAttack ? Math.atan2(thief.x - hp.x, thief.z - hp.z) : hp.yaw,
       speed: 1.0,
+      kmh: 135,
       driftAngle: 0,
-      rotorAngle: (wt / LOOP_SECONDS) * Math.PI * 60 + h,
+      rotorAngle: (wt / LOOP_SECONDS) * Math.PI * 90 + h,
       hasSearchlight: h === 0,
       firing: attackFiring,
     });
@@ -228,8 +360,7 @@ export function unitsAt(t: number, sceneModel: CitySceneModel): readonly Pursuit
 export function firingEventsAt(t: number, sceneModel: CitySceneModel): readonly FiringEvent[] {
   const wt = wrapTime(t);
   const units = unitsAt(wt, sceneModel);
-  // Road target slightly behind thief so it is guaranteed on the road circuit
-  const roadTarget = thiefPoseAt(wt - 0.14, sceneModel.pursuitLoop);
+  const roadTarget = thiefPoseAt(wt - 0.25, sceneModel.pursuitLoop);
   const events: FiringEvent[] = [];
 
   for (const u of units) {
@@ -237,7 +368,7 @@ export function firingEventsAt(t: number, sceneModel: CitySceneModel): readonly 
     events.push({
       unitId: u.id,
       originX: u.x,
-      originY: u.kind === 'tank' ? 1.18 : u.y + 0.5,
+      originY: u.kind === 'tank' ? 2.8 : u.y + 0.5,
       originZ: u.z,
       targetX: roadTarget.x,
       targetY: 0.08,
@@ -252,13 +383,13 @@ export function firingEventsAt(t: number, sceneModel: CitySceneModel): readonly 
 export function searchlightAt(t: number, pursuitLoop: CityRoadLoop): SearchlightState {
   const wt = wrapTime(t);
   const level = pursuitLevelAt(wt);
-  const locked = level >= 3 && ((wt >= 21 && wt <= 25) || (wt >= 30 && wt <= 34) || (wt >= 37 && wt <= 42));
-  const lag = locked ? 0.04 : 0.25;
+  const locked = level >= 3 && ((wt >= 46 && wt <= 58) || (wt >= 70 && wt <= 82) || (wt >= 90 && wt <= 102));
+  const lag = locked ? 0.08 : 0.4;
   const thief = thiefPoseAt(wt - lag, pursuitLoop);
 
   return {
-    targetX: thief.x + (locked ? 0 : Math.sin(wt * 1.8) * 0.8),
-    targetZ: thief.z + (locked ? 0 : Math.cos(wt * 1.5) * 0.8),
+    targetX: thief.x + (locked ? 0 : Math.sin(wt * 1.6) * 2.5),
+    targetZ: thief.z + (locked ? 0 : Math.cos(wt * 1.4) * 2.5),
     radius: locked ? 2.1 : 3.2,
     intensity: locked ? 1.0 : 0.65,
     locked,
@@ -270,9 +401,12 @@ export function theftScheduleFor(
   pursuitLoop: CityRoadLoop
 ): ReadonlyMap<string, TheftScheduleEntry> {
   const schedule = new Map<string, TheftScheduleEntry>();
-  const samples = 160;
+  const totalLen = computeLoopLength(pursuitLoop);
+  const stealRadius = totalLen > 500 ? 75 : 2.9;
+
+  const samples = 240;
   const roadSamples = Array.from({ length: samples }, (_, i) => {
-    const t = (i / samples) * 41.0 + 1.0;
+    const t = (i / samples) * 100.0 + 3.0;
     return { t, pose: thiefPoseAt(t, pursuitLoop) };
   });
 
@@ -289,7 +423,7 @@ export function theftScheduleFor(
       }
     }
 
-    if (bestDist <= 2.9 && bestT >= 0) {
+    if (bestDist <= stealRadius && bestT >= 0) {
       schedule.set(plot.day.date, {
         date: plot.day.date,
         worldX: plot.worldX,
@@ -311,10 +445,10 @@ export function markerStateAt(
   if (!entry) return 'active';
 
   const wt = wrapTime(t);
-  if (wt >= 47.5 || wt < entry.stolenAt) {
+  if (wt >= 114 || wt < entry.stolenAt) {
     return 'active';
   }
-  if (wt < entry.stolenAt + 0.4) {
+  if (wt < entry.stolenAt + 0.6) {
     return 'stealing';
   }
   return 'robbed';

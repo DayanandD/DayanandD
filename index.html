@@ -49,9 +49,15 @@
             <option value="cinematic">Cinematic</option>
           </select>
           <button id="btn-tags" class="btn btn-sm" type="button">Tags: Off</button>
+          <button id="btn-hud-toggle" class="btn btn-sm" type="button">HUD: On</button>
           <button id="btn-pause" class="btn btn-sm" type="button">Pause</button>
           <button id="btn-sound" class="btn btn-sm" type="button">Sound: Off</button>
-          <button id="btn-theme" class="btn btn-sm" type="button">Day Mode</button>
+          <select id="select-tod" class="btn btn-sm" aria-label="Time of Day">
+            <option value="day">Daylight</option>
+            <option value="golden">Golden Hour</option>
+            <option value="dusk">Dusk</option>
+            <option value="night" selected>Night</option>
+          </select>
           <button id="btn-reset-cam" class="btn btn-sm" type="button">Reset View</button>
           <button id="btn-readme-preview" class="btn btn-sm btn-primary" type="button">README Preview</button>
         </div>
@@ -76,6 +82,16 @@
           <span class="stat-label">Render Telemetry</span>
           <strong id="stat-fps" class="stat-value">— fps</strong>
         </div>
+      </aside>
+
+      <aside id="pursuit-hud-panel" class="pursuit-hud hide-mobile" aria-label="Pursuit Telemetry">
+        <div class="pursuit-hud-metrics">
+          <div class="metric-row"><span class="stat-label">SPEED</span><strong id="hud-speed">0 km/h</strong></div>
+          <div class="metric-row"><span class="stat-label">UNITS</span><strong id="hud-units">0</strong></div>
+          <div class="metric-row"><span class="stat-label">STATUS</span><strong id="hud-outcome">PATROL</strong></div>
+          <div class="evade-track"><div id="hud-evade-fill" class="evade-fill"></div></div>
+        </div>
+        <canvas id="minimap-canvas" width="136" height="136" aria-label="Sabarmati Pursuit Minimap"></canvas>
       </aside>
 
       <footer class="hud-hint">

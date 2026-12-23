@@ -71,9 +71,9 @@ body,
   background: var(--hud-bg);
   backdrop-filter: blur(12px);
   border: 1px solid var(--hud-border);
-  border-radius: 14px;
-  padding: 8px 11px;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.22);
+  border-radius: 6px;
+  padding: 7px 10px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28);
 }
 
 .brand-dot {
@@ -233,6 +233,61 @@ body,
 
 .letterbox-bottom {
   bottom: 0;
+}
+
+.pursuit-hud {
+  position: fixed;
+  right: 16px;
+  bottom: 38px;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--hud-bg);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--hud-border);
+  border-radius: 4px;
+  padding: 8px 10px;
+}
+
+.pursuit-hud.hidden {
+  display: none;
+}
+
+.pursuit-hud-metrics {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 118px;
+  font-size: 11px;
+}
+
+.metric-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.evade-track {
+  width: 100%;
+  height: 5px;
+  background: rgba(148, 163, 184, 0.25);
+  border-radius: 2px;
+  overflow: hidden;
+  margin-top: 2px;
+}
+
+.evade-fill {
+  width: 0%;
+  height: 100%;
+  background: linear-gradient(90deg, #00e5ff, #ef3340);
+}
+
+#minimap-canvas {
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  border-radius: 3px;
+  background: #090d16;
 }
 
 .caption-banner {
@@ -458,7 +513,62 @@ body,
     display: flex;
   }
 
-  .caption-banner {
+  .pursuit-hud {
+  position: fixed;
+  right: 16px;
+  bottom: 38px;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--hud-bg);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--hud-border);
+  border-radius: 4px;
+  padding: 8px 10px;
+}
+
+.pursuit-hud.hidden {
+  display: none;
+}
+
+.pursuit-hud-metrics {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 118px;
+  font-size: 11px;
+}
+
+.metric-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.evade-track {
+  width: 100%;
+  height: 5px;
+  background: rgba(148, 163, 184, 0.25);
+  border-radius: 2px;
+  overflow: hidden;
+  margin-top: 2px;
+}
+
+.evade-fill {
+  width: 0%;
+  height: 100%;
+  background: linear-gradient(90deg, #00e5ff, #ef3340);
+}
+
+#minimap-canvas {
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  border-radius: 3px;
+  background: #090d16;
+}
+
+.caption-banner {
     bottom: 112px;
     font-size: 12px;
     padding: 6px 12px;
@@ -467,7 +577,7 @@ body,
   .hud-stats {
     left: 10px;
     right: 10px;
-    bottom: 38px;
+    bottom: 50px;
   }
 
   .stat-card {

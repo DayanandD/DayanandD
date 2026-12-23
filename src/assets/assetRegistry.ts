@@ -12,6 +12,7 @@ export interface LoadedCityAssets {
   readonly petGltf: GLTF | null;
   readonly buildingGltf: GLTF | null;
   readonly soldierGltf: GLTF | null;
+  readonly props: Readonly<Record<string, GLTF | null>>;
   readonly nightHdri: THREE.DataTexture | null;
   readonly asphaltDiff: THREE.Texture | null;
   readonly asphaltRough: THREE.Texture | null;
@@ -43,6 +44,7 @@ export async function loadRealisticCityAssets(): Promise<LoadedCityAssets> {
       petGltf: null,
       buildingGltf: null,
       soldierGltf: null,
+      props: {},
       nightHdri: null,
       asphaltDiff: null,
       asphaltRough: null,
@@ -92,6 +94,21 @@ export async function loadRealisticCityAssets(): Promise<LoadedCityAssets> {
     }
   };
 
+  const propIds = [
+    'tree_small_02',
+    'fire_hydrant',
+    'security_camera_01',
+    'metal_trash_can',
+    'CoffeeCart_01',
+    'covered_car',
+    'leipoldtia_schultzei',
+    'namaqualand_boulder_02',
+    'outdoor_table_chair_set_01',
+    'round_wooden_table_01',
+    'WetFloorSign_01',
+    'wooden_picnic_table',
+  ];
+
   const [
     ferrariGltf,
     suspectCarGltf,
@@ -106,6 +123,7 @@ export async function loadRealisticCityAssets(): Promise<LoadedCityAssets> {
     asphaltRough,
     concreteDiff,
     brickDiff,
+    ...propGltfs
   ] = await Promise.all([
     safeGltf('./assets/models/ferrari.glb'),
     safeGltf('./assets/models/suspect_car.glb'),
@@ -120,7 +138,13 @@ export async function loadRealisticCityAssets(): Promise<LoadedCityAssets> {
     safeTex('./assets/textures/asphalt_rough_1k.jpg', false, 12),
     safeTex('./assets/textures/concrete_diff_1k.jpg', true, 4),
     safeTex('./assets/textures/brick_diff_1k.jpg', true, 4),
+    ...propIds.map((id) => safeGltf(`./assets/models/props/${id}/${id}_1k.gltf`)),
   ]);
+
+  const props: Record<string, GLTF | null> = {};
+  propIds.forEach((id, i) => {
+    props[id] = propGltfs[i] ?? null;
+  });
 
   return {
     ferrariGltf,
@@ -131,6 +155,7 @@ export async function loadRealisticCityAssets(): Promise<LoadedCityAssets> {
     petGltf,
     buildingGltf,
     soldierGltf,
+    props,
     nightHdri,
     asphaltDiff,
     asphaltRough,

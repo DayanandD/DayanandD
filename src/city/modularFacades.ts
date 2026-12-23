@@ -1,9 +1,12 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { LoadedCityAssets } from '../assets/assetRegistry.ts';
 import { buildPolygonGeometry } from '../map/osmGeometry.ts';
 import type { OsmBuilding, Vec2 } from '../map/osmLoader.ts';
 import type { MappedOsmParcel } from '../map/parcelMapper.ts';
 import type { ThemeMode } from '../types.ts';
+
+export type EmptyDayStyle = 'vacant-lot' | 'construction-site';
 
 export interface FacadeTemplate {
   readonly id: string;
@@ -205,12 +208,14 @@ export function buildModularOsmCityMeshes(
   sceneryBuildings: readonly OsmBuilding[],
   usedBuildingIds: ReadonlySet<number>,
   theme: ThemeMode,
-  assets: LoadedCityAssets | null
+  assets: LoadedCityAssets | null,
+  emptyDayStyle: EmptyDayStyle = 'vacant-lot'
 ): {
   dataGroup: THREE.Group;
   sceneryGroup: THREE.Group;
   interactiveMeshes: THREE.Mesh[];
   materialsToUpdate: THREE.Material[];
+  windowMaterial: THREE.MeshStandardMaterial | null;
 } {
   const dataGroup = new THREE.Group();
   const sceneryGroup = new THREE.Group();
@@ -275,12 +280,11 @@ export function buildModularOsmCityMeshes(
       const dx = b.x - a.x;
       const dz = b.z - a.z;
       const edgeLen = Math.hypot(dx, dz);
-      if (edgeLen < 3.5) continue;
+      if (edgeLen < 2.0) continue;
       const rotY = Math.atan2(dx, dz);
       const nx = dz / edgeLen;
       const nz = -dx / edgeLen;
-      const bays = Math.min(6, Math.floor(edgeLen / tpl.bayWidth));
-      if (bays <= 0) continue;
+      const bays = Math.max(1, Math.min(6, Math.floor(edgeLen / tpl.bayWidth)));
 
       for (let fl = 0; fl < Math.min(floors, 14); fl++) {
         // Ground floor shopfront vs upper floor windows
@@ -383,37 +387,79 @@ export function buildModularOsmCityMeshes(
     metalness: 0.5,
   });
 
+  const parapetMat = new THREE.MeshStandardMaterial({
+    color: '#1e2530',
+    roughness: 0.65,
+    metalness: 0.35,
+  });
+  const podiumMat = new THREE.MeshStandardMaterial({
+    color: '#2d3542',
+    map: assets?.concreteDiff ?? null,
+    roughness: 0.72,
+    metalness: 0.15,
+  });
+
   for (const parcel of parcels) {
     const tpl = selectFacadeTemplate(parcel.day.date, parcel.areaSqM);
     const seed = hashString(parcel.day.date);
 
     if (parcel.isEmpty) {
       // Quiet paved vacant lot / plaza with a small hoverable marker
-      const padGeom = buildPolygonGeometry(parcel.footprint, 0.25, 0.02);
+      const padGeom = buildPolygonGeometry(parcel.footprint, 0.22, 0.02);
       if (padGeom) {
         const padMesh = new THREE.Mesh(padGeom, emptyLotMat);
         padMesh.receiveShadow = true;
-        padMesh.userData = { plot: parcel, isEmptyPlot: true };
+        padMesh.userData = { plot: parcel, isEmptyPlot: true, emptyDayStyle };
         dataGroup.add(padMesh);
         interactiveMeshes.push(padMesh);
       }
 
-      const marker = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.1, 1.4, 8), markerMat);
-      marker.position.set(parcel.worldX, 0.9, parcel.worldZ);
-      marker.userData = { plot: parcel, isEmptyMarker: true, date: parcel.day.date };
-      dataGroup.add(marker);
+      if (emptyDayStyle === 'construction-site') {
+        const craneMast = new THREE.Mesh(
+          new THREE.BoxGeometry(0.45, 5.5, 0.45),
+          new THREE.MeshStandardMaterial({ color: '#EAB308', roughness: 0.6 })
+        );
+        craneMast.position.set(parcel.worldX, 2.75, parcel.worldZ);
+        craneMast.userData = { plot: parcel, isEmptyMarker: true, date: parcel.day.date };
+        dataGroup.add(craneMast);
+      } else {
+        const marker = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 1.05, 1.1, 8), markerMat);
+        marker.position.set(parcel.worldX, 0.75, parcel.worldZ);
+        marker.userData = { plot: parcel, isEmptyMarker: true, date: parcel.day.date };
+        dataGroup.add(marker);
+      }
     } else {
-      const bGeom = buildPolygonGeometry(parcel.footprint, parcel.buildingHeight, 0.05);
+      // Finished, occupied building: ground-floor podium + main facade + roof parapet cornice
+      const podiumH = Math.min(3.4, parcel.buildingHeight * 0.28);
+      const podiumGeom = buildPolygonGeometry(parcel.footprint, podiumH, 0.05);
+      if (podiumGeom) {
+        const podiumMesh = new THREE.Mesh(podiumGeom, podiumMat);
+        podiumMesh.castShadow = true;
+        podiumMesh.receiveShadow = true;
+        podiumMesh.userData = { plot: parcel, isFinishedBuilding: true };
+        dataGroup.add(podiumMesh);
+      }
+
+      const mainH = Math.max(2.0, parcel.buildingHeight - podiumH);
+      const bGeom = buildPolygonGeometry(parcel.footprint, mainH, 0.05 + podiumH);
       if (bGeom) {
         const mesh = new THREE.Mesh(bGeom, getMat(tpl, true));
         mesh.castShadow = true;
         mesh.receiveShadow = true;
-        mesh.userData = { plot: parcel };
+        mesh.userData = { plot: parcel, isFinishedBuilding: true };
         dataGroup.add(mesh);
         interactiveMeshes.push(mesh);
 
+        const parapetGeom = buildPolygonGeometry(parcel.footprint, 0.55, 0.05 + parcel.buildingHeight);
+        if (parapetGeom) {
+          const parapet = new THREE.Mesh(parapetGeom, parapetMat);
+          parapet.castShadow = true;
+          parapet.receiveShadow = true;
+          dataGroup.add(parapet);
+        }
+
         // Monotonic lit ratio: higher contribution intensity -> more lit windows
-        const litRatio = 0.2 + parcel.day.level * 0.16;
+        const litRatio = 0.22 + parcel.day.level * 0.16;
         populateBuildingDetails(
           parcel.footprint,
           { x: parcel.worldX, z: parcel.worldZ },
@@ -428,12 +474,22 @@ export function buildModularOsmCityMeshes(
     }
   }
 
-  // 2. Build Scenery OSM Buildings (Core + Low-LOD Context Ring)
+  // 2. Build Scenery OSM Buildings (Core + Low-LOD Context Ring, merged by material)
   const contextMat = new THREE.MeshStandardMaterial({
     color: theme === 'night' ? '#1c222d' : '#64748b',
     roughness: 0.9,
     metalness: 0.05,
   });
+
+  const sceneryBuckets = new Map<THREE.Material, THREE.BufferGeometry[]>();
+  const addSceneryGeom = (mat: THREE.Material, g: THREE.BufferGeometry) => {
+    let arr = sceneryBuckets.get(mat);
+    if (!arr) {
+      arr = [];
+      sceneryBuckets.set(mat, arr);
+    }
+    arr.push(g);
+  };
 
   for (const b of sceneryBuildings) {
     if (usedBuildingIds.has(b.id)) continue;
@@ -442,10 +498,7 @@ export function buildModularOsmCityMeshes(
 
     if (b.isCore) {
       const tpl = selectFacadeTemplate(String(b.id), b.area);
-      const mesh = new THREE.Mesh(geom, getMat(tpl, false));
-      mesh.castShadow = b.height > 12;
-      mesh.receiveShadow = true;
-      sceneryGroup.add(mesh);
+      addSceneryGeom(getMat(tpl, false), geom);
 
       if (b.area > 80) {
         populateBuildingDetails(
@@ -460,23 +513,35 @@ export function buildModularOsmCityMeshes(
         );
       }
     } else {
-      // Context ring out to 2km: low-LOD simplified blocks
-      const mesh = new THREE.Mesh(geom, contextMat);
-      sceneryGroup.add(mesh);
+      addSceneryGeom(contextMat, geom);
     }
   }
 
+  for (const [mat, geoms] of sceneryBuckets) {
+    if (geoms.length === 0) continue;
+    const merged = mergeGeometries(geoms, false);
+    if (merged) {
+      const m = new THREE.Mesh(merged, mat);
+      m.castShadow = mat !== contextMat;
+      m.receiveShadow = true;
+      sceneryGroup.add(m);
+    }
+    geoms.forEach((g) => g.dispose());
+  }
+
   // 3. Instanced Windows (with varied per-instance warm/cool/off colors)
+  let windowMaterial: THREE.MeshStandardMaterial | null = null;
   if (windowInstances.length > 0) {
     const winGeom = new THREE.PlaneGeometry(1, 1);
     const winMat = new THREE.MeshStandardMaterial({
-      color: '#ffffff',
+      color: theme === 'night' ? '#ffffff' : '#5b7d9c',
       emissive: '#ffffff',
-      emissiveIntensity: theme === 'night' ? 0.72 : 0.12,
-      roughness: 0.25,
-      metalness: 0.3,
+      emissiveIntensity: theme === 'night' ? 0.72 : 0.0,
+      roughness: 0.18,
+      metalness: 0.65,
       side: THREE.DoubleSide,
     });
+    windowMaterial = winMat;
     const instWin = new THREE.InstancedMesh(winGeom, winMat, windowInstances.length);
     const dummy = new THREE.Object3D();
     for (let i = 0; i < windowInstances.length; i++) {
@@ -542,5 +607,5 @@ export function buildModularOsmCityMeshes(
     dataGroup.add(instBeacon);
   }
 
-  return { dataGroup, sceneryGroup, interactiveMeshes, materialsToUpdate };
+  return { dataGroup, sceneryGroup, interactiveMeshes, materialsToUpdate, windowMaterial };
 }

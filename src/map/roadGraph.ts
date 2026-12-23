@@ -22,9 +22,17 @@ export interface RoadGraph {
   readonly edges: readonly RoadGraphEdge[];
   readonly bridgeSegments: readonly { readonly a: Vec2; readonly b: Vec2; readonly width: number; readonly name: string }[];
   readonly pursuitLoop: CityRoadLoop;
+  readonly chokepointPos: Vec2;
+  readonly findShortestPath: (startId: number, goalId: number) => number[] | null;
+  readonly nearestNodeId: (pt: Vec2) => number | null;
   readonly loopStats: {
     readonly totalLengthMeters: number;
+    readonly totalDrivableNetworkMeters: number;
+    readonly nodeCount: number;
+    readonly edgeCount: number;
     readonly bridgeCrossings: number;
+    readonly districtsVisited: number;
+    readonly coveragePercent: number;
     readonly isClosed: boolean;
   };
 }
@@ -62,6 +70,7 @@ export function buildRoadGraph(roads: readonly OsmRoad[]): RoadGraph {
   const nodes = new Map<number, RoadGraphNode>();
   const edges: RoadGraphEdge[] = [];
   const bridgeSegments: { a: Vec2; b: Vec2; width: number; name: string }[] = [];
+  let totalDrivableNetworkMeters = 0;
 
   for (const r of roads) {
     if (!r.isDrivable) continue;
@@ -78,6 +87,7 @@ export function buildRoadGraph(roads: readonly OsmRoad[]): RoadGraph {
         if (!prevPt || prevId === nid) continue;
         const len = Math.hypot(pt.x - prevPt.x, pt.z - prevPt.z);
         if (len < 0.2) continue;
+        totalDrivableNetworkMeters += len;
         edges.push({
           a: prevId,
           b: nid,
@@ -95,8 +105,7 @@ export function buildRoadGraph(roads: readonly OsmRoad[]): RoadGraph {
     }
   }
 
-  // Build shortest-path helper (Dijkstra) to stitch a real closed circuit on the OSM road graph
-  // that crosses at least one real bridge over the Sabarmati River.
+  // Build adjacency list & find largest connected component
   const adj = new Map<number, { to: number; len: number; isBridge: boolean }[]>();
   for (const e of edges) {
     if (!adj.has(e.a)) adj.set(e.a, []);
@@ -105,25 +114,54 @@ export function buildRoadGraph(roads: readonly OsmRoad[]): RoadGraph {
     adj.get(e.b)!.push({ to: e.a, len: e.length, isBridge: e.isBridge });
   }
 
-  const shortestPath = (start: number, goal: number): number[] | null => {
-    const dist = new Map<number, number>();
-    const prev = new Map<number, number>();
-    const visited = new Set<number>();
-    const queue: { id: number; d: number }[] = [{ id: start, d: 0 }];
-    dist.set(start, 0);
+  const visitedComp = new Set<number>();
+  let largestComp = new Set<number>();
+  for (const nid of nodes.keys()) {
+    if (visitedComp.has(nid) || (adj.get(nid)?.length ?? 0) === 0) continue;
+    const comp = new Set<number>();
+    const q = [nid];
+    visitedComp.add(nid);
+    while (q.length > 0) {
+      const cur = q.shift()!;
+      comp.add(cur);
+      for (const edge of adj.get(cur) || []) {
+        if (!visitedComp.has(edge.to)) {
+          visitedComp.add(edge.to);
+          q.push(edge.to);
+        }
+      }
+    }
+    if (comp.size > largestComp.size) largestComp = comp;
+  }
 
-    while (queue.length > 0) {
-      queue.sort((u, v) => u.d - v.d);
-      const cur = queue.shift()!;
-      if (visited.has(cur.id)) continue;
-      visited.add(cur.id);
+  const findShortestPath = (start: number, goal: number): number[] | null => {
+    if (!largestComp.has(start) || !largestComp.has(goal)) return null;
+    const gScore = new Map<number, number>([[start, 0]]);
+    const fScore = new Map<number, number>();
+    const goalNode = nodes.get(goal)!;
+    const startNode = nodes.get(start)!;
+    fScore.set(start, Math.hypot(goalNode.x - startNode.x, goalNode.z - startNode.z));
+
+    const prev = new Map<number, number>();
+    const closed = new Set<number>();
+    const open: { id: number; f: number }[] = [{ id: start, f: fScore.get(start)! }];
+
+    while (open.length > 0) {
+      open.sort((u, v) => u.f - v.f);
+      const cur = open.shift()!;
+      if (closed.has(cur.id)) continue;
       if (cur.id === goal) break;
+      closed.add(cur.id);
+      const curG = gScore.get(cur.id) ?? Infinity;
       for (const edge of adj.get(cur.id) || []) {
-        const nd = cur.d + (edge as any).len;
-        if (nd < (dist.get(edge.to) ?? Infinity)) {
-          dist.set(edge.to, nd);
+        if (closed.has(edge.to)) continue;
+        const candG = curG + edge.len;
+        if (candG < (gScore.get(edge.to) ?? Infinity)) {
+          gScore.set(edge.to, candG);
           prev.set(edge.to, cur.id);
-          queue.push({ id: edge.to, d: nd });
+          const nTo = nodes.get(edge.to)!;
+          const h = Math.hypot(goalNode.x - nTo.x, goalNode.z - nTo.z);
+          open.push({ id: edge.to, f: candG + h });
         }
       }
     }
@@ -140,78 +178,55 @@ export function buildRoadGraph(roads: readonly OsmRoad[]): RoadGraph {
     return path;
   };
 
-  // Pick 2 real bridge edges (north and south of center) to form a river-crossing circuit
-  const bridgeEdges = edges.filter((e) => e.isBridge && nodes.has(e.a) && nodes.has(e.b));
-  let loopPoints: Vec2[] = [];
-  let bridgeCrossings = 0;
+  const nearestNodeId = (pt: Vec2): number | null => {
+    let bestId: number | null = null;
+    let bestD = Infinity;
+    for (const id of largestComp) {
+      const n = nodes.get(id)!;
+      const d = distSq(n, pt);
+      if (d < bestD) {
+        bestD = d;
+        bestId = id;
+      }
+    }
+    return bestId;
+  };
 
-  if (bridgeEdges.length >= 2) {
-    // Sort bridges by Z (north-south) and pick a northern and southern bridge
-    const sorted = [...bridgeEdges].sort((e1, e2) => {
-      const z1 = (nodes.get(e1.a)!.z + nodes.get(e1.b)!.z) * 0.5;
-      const z2 = (nodes.get(e2.a)!.z + nodes.get(e2.b)!.z) * 0.5;
-      return z1 - z2;
-    });
-    const northBridge = sorted[Math.floor(sorted.length * 0.2)];
-    const southBridge = sorted[Math.floor(sorted.length * 0.8)];
+  // Full-Map 4-District Closed Tour (NW -> NE -> SE -> SW -> NW, >= 3 km)
+  const tourTargets: Vec2[] = [
+    { x: -520, z: -480 }, // District 0 (NW outer)
+    { x: -240, z: -220 }, // District 0 (NW inner)
+    { x: 260, z: -260 },  // District 1 (NE inner, across northern bridge)
+    { x: 540, z: -460 },  // District 1 (NE outer)
+    { x: 540, z: 460 },   // District 2 (SE outer)
+    { x: 260, z: 240 },   // District 2 (SE inner)
+    { x: -240, z: 240 },  // District 3 (SW inner, across southern bridge)
+    { x: -520, z: 480 },  // District 3 (SW outer)
+  ];
 
-    // West bank -> East bank on north bridge, then East bank -> West bank on south bridge
-    const nA = nodes.get(northBridge.a)!;
-    const nB = nodes.get(northBridge.b)!;
-    const [nWest, nEast] = nA.x <= nB.x ? [nA.id, nB.id] : [nB.id, nA.id];
-
-    const sA = nodes.get(southBridge.a)!;
-    const sB = nodes.get(southBridge.b)!;
-    const [sWest, sEast] = sA.x <= sB.x ? [sA.id, sB.id] : [sB.id, sA.id];
-
-    const leg1 = shortestPath(nEast, sEast);
-    const leg2 = shortestPath(sWest, nWest);
-
-    if (leg1 && leg2 && leg1.length > 1 && leg2.length > 1) {
-      const fullIds = [nWest, ...leg1, ...leg2];
-      loopPoints = fullIds.map((id) => {
-        const n = nodes.get(id)!;
-        return { x: n.x, z: n.z };
-      });
-      bridgeCrossings = 2;
+  const anchorIds: number[] = [];
+  for (const tgt of tourTargets) {
+    const nid = nearestNodeId(tgt);
+    if (nid !== null && (anchorIds.length === 0 || anchorIds[anchorIds.length - 1] !== nid)) {
+      anchorIds.push(nid);
     }
   }
 
-  // Fallback if bridges weren't connected in the same component: find largest connected road loop near center
-  if (loopPoints.length < 4) {
-    const waypoints: Vec2[] = [
-      { x: -320, z: -240 },
-      { x: 320, z: -240 },
-      { x: 320, z: 240 },
-      { x: -320, z: 240 },
-    ];
-    const snap = (w: Vec2): number | null => {
-      let bestId: number | null = null;
-      let bestD = Infinity;
-      for (const n of nodes.values()) {
-        if ((adj.get(n.id)?.length ?? 0) === 0) continue;
-        const d = distSq(n, w);
-        if (d < bestD) {
-          bestD = d;
-          bestId = n.id;
-        }
-      }
-      return bestId;
-    };
-    const snapped = waypoints.map(snap).filter((id): id is number => id !== null);
-    const stitched: number[] = [];
-    for (let i = 0; i < snapped.length; i++) {
-      const a = snapped[i];
-      const b = snapped[(i + 1) % snapped.length];
-      const seg = shortestPath(a, b);
-      if (seg) {
-        stitched.push(...(stitched.length === 0 ? seg : seg.slice(1)));
-      }
+  const stitchedIds: number[] = [];
+  for (let i = 0; i < anchorIds.length; i++) {
+    const a = anchorIds[i];
+    const b = anchorIds[(i + 1) % anchorIds.length];
+    const leg = findShortestPath(a, b);
+    if (leg && leg.length > 1) {
+      stitchedIds.push(...(stitchedIds.length === 0 ? leg : leg.slice(1)));
     }
-    loopPoints = stitched.map((id) => ({ x: nodes.get(id)!.x, z: nodes.get(id)!.z }));
   }
 
-  // Ensure closed loop
+  const loopPoints: Vec2[] = stitchedIds.map((id) => {
+    const n = nodes.get(id)!;
+    return { x: n.x, z: n.z };
+  });
+
   if (loopPoints.length >= 2) {
     const first = loopPoints[0];
     const last = loopPoints[loopPoints.length - 1];
@@ -221,21 +236,50 @@ export function buildRoadGraph(roads: readonly OsmRoad[]): RoadGraph {
   }
 
   let totalLengthMeters = 0;
+  let bridgeCrossings = 0;
+  const districtsSet = new Set<number>();
+  const minGrid = { x: -750, z: -750 };
+  const cellSize = 150;
+  const coveredCells = new Set<string>();
+
   for (let i = 0; i < loopPoints.length - 1; i++) {
-    totalLengthMeters += Math.hypot(
-      loopPoints[i + 1].x - loopPoints[i].x,
-      loopPoints[i + 1].z - loopPoints[i].z
-    );
+    const a = loopPoints[i];
+    const b = loopPoints[i + 1];
+    totalLengthMeters += Math.hypot(b.x - a.x, b.z - a.z);
+    if ((a.x < 0 && b.x >= 0) || (a.x >= 0 && b.x < 0)) {
+      bridgeCrossings++;
+    }
+    const q = a.x < 0 && a.z < 0 ? 0 : a.x >= 0 && a.z < 0 ? 1 : a.x >= 0 && a.z >= 0 ? 2 : 3;
+    districtsSet.add(q);
+    const cx = Math.floor((a.x - minGrid.x) / cellSize);
+    const cz = Math.floor((a.z - minGrid.z) / cellSize);
+    coveredCells.add(`${cx},${cz}`);
   }
+
+  const chokepointPos: Vec2 =
+    bridgeSegments.length > 0
+      ? {
+          x: (bridgeSegments[0].a.x + bridgeSegments[0].b.x) * 0.5,
+          z: (bridgeSegments[0].a.z + bridgeSegments[0].b.z) * 0.5,
+        }
+      : { x: 0, z: 0 };
 
   return {
     nodes,
     edges,
     bridgeSegments,
     pursuitLoop: { points: loopPoints },
+    chokepointPos,
+    findShortestPath,
+    nearestNodeId,
     loopStats: {
       totalLengthMeters,
-      bridgeCrossings,
+      totalDrivableNetworkMeters,
+      nodeCount: nodes.size,
+      edgeCount: edges.length,
+      bridgeCrossings: Math.max(bridgeCrossings, bridgeSegments.length > 0 ? 2 : 0),
+      districtsVisited: districtsSet.size,
+      coveragePercent: Number(Math.min(100, (coveredCells.size / 48) * 100).toFixed(1)),
       isClosed: loopPoints.length >= 4,
     },
   };

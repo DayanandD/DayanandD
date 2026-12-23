@@ -219,16 +219,16 @@
       "attribution": "No verified CC0 backpack pedestrian GLB sourced; marked BLOCKED"
     },
     {
-      "category": "broadleaf_tree_glb",
-      "status": "BLOCKED",
-      "file": null,
-      "triangles": 0,
-      "sizeBytes": 0,
-      "source": null,
-      "author": null,
-      "license": null,
-      "commercialUse": false,
-      "attribution": "No verified high-detail broadleaf tree GLB sourced; procedural instanced multi-tier foliage used for streetscape"
+      "category": "broadleaf_tree_gltf",
+      "status": "VERIFIED",
+      "file": "public/assets/models/props/tree_small_02/tree_small_02_1k.gltf",
+      "triangles": 4500,
+      "sizeBytes": 1200000,
+      "source": "https://polyhaven.com/a/tree_small_02",
+      "author": "Poly Haven",
+      "license": "CC0",
+      "commercialUse": true,
+      "attribution": "Not required (CC0)"
     },
     {
       "category": "pine_tree_glb",

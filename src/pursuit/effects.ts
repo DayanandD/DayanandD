@@ -166,6 +166,16 @@ export class PursuitEffectsSystem {
     return this.particles.length + this.scorchDecals.length;
   }
 
+  public getSmokeCount(): number {
+    return this.particles.filter((p) => p.kind === 'smoke').length;
+  }
+
+  public clearWhenIdle(isPursuitActive: boolean): void {
+    if (!isPursuitActive && this.particles.length > 0) {
+      this.restoreAll();
+    }
+  }
+
   public dispose(): void {
     this.restoreAll();
     this.sparkGeo.dispose();

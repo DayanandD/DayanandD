@@ -2,6 +2,7 @@ node_modules/
 dist/
 /assets/
 output/.capture-frames/
+*.blend.zip
 .env
 .env.local
 *.log

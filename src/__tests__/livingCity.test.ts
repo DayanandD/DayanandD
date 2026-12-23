@@ -6,7 +6,9 @@ import test from 'node:test';
 import { Resvg } from '@resvg/resvg-js';
 import * as THREE from 'three';
 import { buildLivingCity } from '../city/cityBuilder.ts';
-import { FACADE_TEMPLATES } from '../city/modularFacades.ts';
+import { buildModularOsmCityMeshes, FACADE_TEMPLATES } from '../city/modularFacades.ts';
+import { TIME_OF_DAY_PRESETS } from '../city/themes.ts';
+import { PursuitEffectsSystem } from '../pursuit/effects.ts';
 import { fitIsometricViewport } from '../city/projection.ts';
 import { buildCitySceneModel, computeBuildingHeight } from '../city/sceneModel.ts';
 import { buildStreetscape } from '../city/streetscape.ts';
@@ -21,9 +23,12 @@ import { VEHICLE_MODELS } from '../models/vehicles.ts';
 import { createPursuitActors } from '../pursuit/pursuitActors.ts';
 import {
   firingEventsAt,
+  hazardsAt,
   LOOP_SECONDS,
   markerStateAt,
   pursuitLevelAt,
+  pursuitOutcomeAt,
+  roadblocksAt,
   speechAt,
   theftScheduleFor,
   thiefPoseAt,
@@ -64,21 +69,21 @@ test('2. Timeline periodicity, monotonic escalation, and unit counts per level',
   assert.equal(pursuitLevelAt(LOOP_SECONDS), 0);
 
   // Monotonic escalation L1..L5
-  const levels = [5, 14, 22, 30, 38].map((t) => pursuitLevelAt(t));
+  const levels = [8, 26, 46, 68, 90].map((t) => pursuitLevelAt(t));
   assert.deepEqual(levels, [1, 2, 3, 4, 5]);
 
   // L1: 2 police cruisers
-  const u1 = unitsAt(5, scene);
+  const u1 = unitsAt(8, scene);
   assert.equal(u1.filter((u) => u.kind === 'police').length, 2);
-  assert.ok(speechAt(5)?.line.includes('Pull over'));
+  assert.ok(speechAt(8)?.line.includes('Pull over'));
 
   // L2: tank + 2 cruisers
-  const u2 = unitsAt(14, scene);
+  const u2 = unitsAt(26, scene);
   assert.equal(u2.filter((u) => u.kind === 'tank').length, 1);
   assert.equal(u2.filter((u) => u.kind === 'police').length, 2);
 
   // L5: tank + 3 helicopters, exactly 1 firing helicopter
-  const u5 = unitsAt(38, scene);
+  const u5 = unitsAt(90, scene);
   assert.equal(u5.filter((u) => u.kind === 'tank').length, 1);
   const helis5 = u5.filter((u) => u.kind === 'policeHeli' || u.kind === 'attackHeli');
   assert.equal(helis5.length, 3);
@@ -283,4 +288,63 @@ test('11. Modular facade kit has 8-15 templates and HTML includes OpenStreetMap 
   assert.ok(FACADE_TEMPLATES.length >= 8 && FACADE_TEMPLATES.length <= 15);
   const html = readFileSync(resolve(process.cwd(), 'index.html'), 'utf8');
   assert.ok(html.includes('OpenStreetMap contributors'));
+});
+
+test('12. Batch 1: Clear day atmosphere bounds, idle smoke cleanup, and finished working-day mapping', () => {
+  const day = TIME_OF_DAY_PRESETS.day;
+  assert.ok(day.fogDensity >= 0.00005 && day.fogDensity <= 0.0008, 'Day fog density out of range');
+  assert.notEqual(day.fogColor.toUpperCase(), '#FFFFFF');
+  assert.notEqual(day.fogColor.toUpperCase(), '#DCE8F5');
+  assert.ok(day.bloomThreshold >= 1.1, 'Day bloom threshold must prevent smog wash');
+  assert.equal(day.usePhysicalSky, true);
+
+  const fx = new PursuitEffectsSystem();
+  fx.spawnRoadImpact(0, 0, null);
+  assert.ok(fx.getSmokeCount() >= 1);
+  fx.clearWhenIdle(false);
+  assert.equal(fx.getSmokeCount(), 0);
+  fx.dispose();
+
+  const realData = JSON.parse(readFileSync(resolve(process.cwd(), 'public/contributions.json'), 'utf8'));
+  const osmRaw = JSON.parse(readFileSync(resolve(process.cwd(), 'data/map/sabarmati-ahmedabad.osm.json'), 'utf8'));
+  const osmMap = parseOsmSnapshot(osmRaw);
+  const realScene = buildRealMapCityScene(realData, osmMap);
+  const built = buildModularOsmCityMeshes(
+    realScene.mappedParcels,
+    osmMap.buildings,
+    realScene.usedBuildingIds,
+    'day',
+    null,
+    'vacant-lot'
+  );
+  let finishedCount = 0;
+  let emptyCount = 0;
+  for (const m of built.interactiveMeshes) {
+    if (m.userData.isFinishedBuilding) finishedCount++;
+    if (m.userData.isEmptyPlot) {
+      emptyCount++;
+      assert.equal(m.userData.emptyDayStyle, 'vacant-lot');
+    }
+  }
+  assert.equal(finishedCount, realData.activeDays);
+  assert.equal(emptyCount, realData.emptyContributionDaysCount);
+});
+
+test('13. V7 Full-map tour (>=3 km, 4 districts), roadblocks, hazards, and loop outcomes', () => {
+  const realData = loadRealData();
+  const osmRaw = JSON.parse(readFileSync(resolve(process.cwd(), 'data/map/sabarmati-ahmedabad.osm.json'), 'utf8'));
+  const osmMap = parseOsmSnapshot(osmRaw);
+  const realScene = buildRealMapCityScene(realData, osmMap);
+  const stats = realScene.roadGraph.loopStats;
+
+  assert.equal(stats.isClosed, true);
+  assert.ok(stats.totalLengthMeters >= 3000, `Tour length ${stats.totalLengthMeters}m < 3000m`);
+  assert.equal(stats.districtsVisited, 4);
+  assert.ok(stats.coveragePercent >= 50, `Coverage ${stats.coveragePercent}% < 50%`);
+
+  assert.ok(roadblocksAt(54, realScene).length >= 1);
+  assert.ok(hazardsAt(72, realScene).length >= 1);
+  assert.equal(pursuitOutcomeAt(108).phase, 'cooldown');
+  assert.equal(pursuitOutcomeAt(113).phase, 'escaped');
+  assert.equal(pursuitOutcomeAt(0).phase, pursuitOutcomeAt(LOOP_SECONDS).phase);
 });

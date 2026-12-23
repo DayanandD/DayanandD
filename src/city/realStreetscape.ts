@@ -221,6 +221,82 @@ export function buildRealOsmStreetscape(
     }
   }
 
+  // 5. Poly Haven CC0 Streetscape & Park Props (all 12 loaded glTF models)
+  const propPlacements: { id: string; targetHeight: number; spots: { x: number; z: number; yaw: number }[] }[] = [
+    {
+      id: 'tree_small_02',
+      targetHeight: 6.2,
+      spots: safeAnchors.slice(0, 8).map((a, i) => ({ x: a.x + 12, z: a.z + 8, yaw: i * 0.9 })),
+    },
+    {
+      id: 'leipoldtia_schultzei',
+      targetHeight: 1.4,
+      spots: safeAnchors.slice(0, 6).map((a, i) => ({ x: a.x - 6, z: a.z + 5, yaw: i * 1.2 })),
+    },
+    {
+      id: 'namaqualand_boulder_02',
+      targetHeight: 1.8,
+      spots: safeAnchors.slice(0, 5).map((a, i) => ({ x: a.x + 4, z: a.z - 7, yaw: i * 1.5 })),
+    },
+    {
+      id: 'wooden_picnic_table',
+      targetHeight: 1.1,
+      spots: safeAnchors.slice(0, 4).map((a, i) => ({ x: a.x + 16, z: a.z - 4, yaw: i * 0.7 })),
+    },
+    {
+      id: 'outdoor_table_chair_set_01',
+      targetHeight: 1.1,
+      spots: safeAnchors.slice(0, 4).map((a, i) => ({ x: a.x - 14, z: a.z - 6, yaw: i * 1.1 })),
+    },
+    {
+      id: 'round_wooden_table_01',
+      targetHeight: 1.0,
+      spots: safeAnchors.slice(0, 3).map((a, i) => ({ x: a.x + 9, z: a.z + 14, yaw: i * 0.5 })),
+    },
+    {
+      id: 'CoffeeCart_01',
+      targetHeight: 2.3,
+      spots: safeAnchors.slice(0, 3).map((a, i) => ({ x: a.x - 10, z: a.z + 12, yaw: i * 1.4 })),
+    },
+    {
+      id: 'fire_hydrant',
+      targetHeight: 1.1,
+      spots: lampPositions.filter((_, i) => i % 8 === 0).slice(0, 8).map((lp) => ({ x: lp.x + 1.4, z: lp.z, yaw: lp.yaw })),
+    },
+    {
+      id: 'metal_trash_can',
+      targetHeight: 1.1,
+      spots: lampPositions.filter((_, i) => i % 7 === 2).slice(0, 8).map((lp) => ({ x: lp.x - 1.4, z: lp.z, yaw: lp.yaw })),
+    },
+    {
+      id: 'security_camera_01',
+      targetHeight: 0.7,
+      spots: signalNodes.slice(0, 6).map((sn) => ({ x: sn.x, z: sn.z, yaw: 0 })),
+    },
+    {
+      id: 'WetFloorSign_01',
+      targetHeight: 0.95,
+      spots: safeAnchors.slice(0, 3).map((a, i) => ({ x: a.x + 2, z: a.z + 2, yaw: i * 0.8 })),
+    },
+    {
+      id: 'covered_car',
+      targetHeight: 1.65,
+      spots: lampPositions.filter((_, i) => i % 11 === 1).slice(0, 5).map((lp) => ({ x: lp.x + 2.5, z: lp.z + 2.5, yaw: lp.yaw })),
+    },
+  ];
+
+  for (const cfg of propPlacements) {
+    const gltf = assets?.props?.[cfg.id];
+    if (!gltf) continue;
+    for (const spot of cfg.spots) {
+      const clone = gltf.scene.clone(true);
+      const wrapped = normalizeAndScaleGltf(clone, cfg.targetHeight);
+      wrapped.position.set(spot.x, cfg.id === 'security_camera_01' ? 5.3 : 0.02, spot.z);
+      wrapped.rotation.y = spot.yaw;
+      group.add(wrapped);
+    }
+  }
+
   const getPedestrianAndPetPositions = (tSec: number, level: PursuitLevel): EntityPosition[] => {
     const fleeDist = level >= 1 ? 18 : 0;
     const out: EntityPosition[] = [];

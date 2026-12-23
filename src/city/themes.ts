@@ -1,5 +1,116 @@
 import type { ContributionIntensity, ThemeMode } from '../types.ts';
 
+export type TimeOfDay = 'day' | 'golden' | 'dusk' | 'night';
+
+export interface TimeOfDayAtmosphere {
+  readonly id: TimeOfDay;
+  readonly label: string;
+  readonly fogColor: string;
+  readonly fogDensity: number;
+  readonly sunElevationDeg: number;
+  readonly sunAzimuthDeg: number;
+  readonly sunColor: string;
+  readonly sunIntensity: number;
+  readonly ambientColor: string;
+  readonly ambientIntensity: number;
+  readonly hemiSky: string;
+  readonly hemiGround: string;
+  readonly hemiIntensity: number;
+  readonly exposure: number;
+  readonly bloomThreshold: number;
+  readonly bloomStrength: number;
+  readonly usePhysicalSky: boolean;
+  readonly skyTurbidity: number;
+  readonly skyRayleigh: number;
+}
+
+export const TIME_OF_DAY_PRESETS: Record<TimeOfDay, TimeOfDayAtmosphere> = {
+  day: {
+    id: 'day',
+    label: 'Daylight',
+    fogColor: '#87BCE8',
+    fogDensity: 0.00012,
+    sunElevationDeg: 58,
+    sunAzimuthDeg: 145,
+    sunColor: '#FFF8EB',
+    sunIntensity: 3.4,
+    ambientColor: '#DCEEFF',
+    ambientIntensity: 0.75,
+    hemiSky: '#8AD0FF',
+    hemiGround: '#525B68',
+    hemiIntensity: 1.05,
+    exposure: 1.14,
+    bloomThreshold: 1.25,
+    bloomStrength: 0.04,
+    usePhysicalSky: true,
+    skyTurbidity: 1.6,
+    skyRayleigh: 0.9,
+  },
+  golden: {
+    id: 'golden',
+    label: 'Golden Hour',
+    fogColor: '#D99B6C',
+    fogDensity: 0.00018,
+    sunElevationDeg: 10.5,
+    sunAzimuthDeg: 245,
+    sunColor: '#FFAA64',
+    sunIntensity: 3.0,
+    ambientColor: '#917A8E',
+    ambientIntensity: 0.62,
+    hemiSky: '#FDBA74',
+    hemiGround: '#393440',
+    hemiIntensity: 0.85,
+    exposure: 1.08,
+    bloomThreshold: 1.1,
+    bloomStrength: 0.08,
+    usePhysicalSky: true,
+    skyTurbidity: 4.0,
+    skyRayleigh: 1.7,
+  },
+  dusk: {
+    id: 'dusk',
+    label: 'Dusk',
+    fogColor: '#2B3552',
+    fogDensity: 0.00044,
+    sunElevationDeg: 1.8,
+    sunAzimuthDeg: 260,
+    sunColor: '#FB7185',
+    sunIntensity: 1.15,
+    ambientColor: '#3B486B',
+    ambientIntensity: 0.65,
+    hemiSky: '#6366F1',
+    hemiGround: '#181E2B',
+    hemiIntensity: 0.85,
+    exposure: 1.05,
+    bloomThreshold: 0.92,
+    bloomStrength: 0.14,
+    usePhysicalSky: true,
+    skyTurbidity: 8.0,
+    skyRayleigh: 2.6,
+  },
+  night: {
+    id: 'night',
+    label: 'Night',
+    fogColor: '#0B101B',
+    fogDensity: 0.00048,
+    sunElevationDeg: 42,
+    sunAzimuthDeg: 38,
+    sunColor: '#CBD5E1',
+    sunIntensity: 1.35,
+    ambientColor: '#5B6785',
+    ambientIntensity: 0.95,
+    hemiSky: '#64748B',
+    hemiGround: '#1E293B',
+    hemiIntensity: 0.95,
+    exposure: 1.15,
+    bloomThreshold: 0.88,
+    bloomStrength: 0.18,
+    usePhysicalSky: false,
+    skyTurbidity: 2.0,
+    skyRayleigh: 1.0,
+  },
+};
+
 export interface CityThemePalette {
   mode: ThemeMode;
   background: string;

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { LoadedCityAssets } from '../assets/assetRegistry.ts';
 import { buildPolygonGeometry, buildRoadRibbonGeometry } from '../map/osmGeometry.ts';
 import type { RealMapCityScene } from '../map/realMapScene.ts';
@@ -64,16 +65,22 @@ export function buildRealOsmLivingCity(
     roughness: 0.94,
     metalness: 0.02,
   });
+  const parkGeoms: THREE.BufferGeometry[] = [];
   for (const pk of osmMap.parks) {
     const geom = buildPolygonGeometry(pk.points, 0.08, -0.02);
-    if (geom) {
-      const m = new THREE.Mesh(geom, parkMat);
+    if (geom) parkGeoms.push(geom);
+  }
+  if (parkGeoms.length > 0) {
+    const mergedParks = mergeGeometries(parkGeoms, false);
+    if (mergedParks) {
+      const m = new THREE.Mesh(mergedParks, parkMat);
       m.receiveShadow = true;
       sceneryRoot.add(m);
     }
+    parkGeoms.forEach((g) => g.dispose());
   }
 
-  // 4. Real OSM Road Ribbons & Wet-Asphalt Reflections + Bridges
+  // 4. Real OSM Road Ribbons & Wet-Asphalt Reflections + Bridges (merged for low draw calls)
   const roadMat = new THREE.MeshStandardMaterial({
     color: initialTheme === 'night' ? '#1c2028' : '#334155',
     map: assets?.asphaltDiff ?? textures?.roadMap ?? null,
@@ -94,26 +101,52 @@ export function buildRealOsmLivingCity(
     metalness: 0.1,
   });
 
+  const roadGeoms: THREE.BufferGeometry[] = [];
+  const bridgeGeoms: THREE.BufferGeometry[] = [];
+  const laneGeoms: THREE.BufferGeometry[] = [];
+
   for (const road of osmMap.roads) {
     const y = road.isBridge ? 0.45 : 0.03;
     const geom = buildRoadRibbonGeometry(road.points, road.width, y);
     if (geom) {
-      const m = new THREE.Mesh(geom, road.isBridge ? bridgeDeckMat : roadMat);
-      m.receiveShadow = true;
-      if (road.isBridge) m.castShadow = true;
-      sceneryRoot.add(m);
+      if (road.isBridge) bridgeGeoms.push(geom);
+      else roadGeoms.push(geom);
     }
     if (road.isDrivable && road.lanes >= 2) {
       const centerLine = buildRoadRibbonGeometry(road.points, 0.22, y + 0.015);
-      if (centerLine) {
-        const lm = new THREE.Mesh(centerLine, laneMarkMat);
-        sceneryRoot.add(lm);
-      }
+      if (centerLine) laneGeoms.push(centerLine);
     }
   }
 
+  if (roadGeoms.length > 0) {
+    const mergedRoads = mergeGeometries(roadGeoms, false);
+    if (mergedRoads) {
+      const m = new THREE.Mesh(mergedRoads, roadMat);
+      m.receiveShadow = true;
+      sceneryRoot.add(m);
+    }
+    roadGeoms.forEach((g) => g.dispose());
+  }
+  if (bridgeGeoms.length > 0) {
+    const mergedBridges = mergeGeometries(bridgeGeoms, false);
+    if (mergedBridges) {
+      const m = new THREE.Mesh(mergedBridges, bridgeDeckMat);
+      m.receiveShadow = true;
+      m.castShadow = true;
+      sceneryRoot.add(m);
+    }
+    bridgeGeoms.forEach((g) => g.dispose());
+  }
+  if (laneGeoms.length > 0) {
+    const mergedLanes = mergeGeometries(laneGeoms, false);
+    if (mergedLanes) {
+      sceneryRoot.add(new THREE.Mesh(mergedLanes, laneMarkMat));
+    }
+    laneGeoms.forEach((g) => g.dispose());
+  }
+
   // 5. Modular Facade Buildings (Data Layer + Scenery + Context Ring)
-  const { dataGroup, sceneryGroup, interactiveMeshes } = buildModularOsmCityMeshes(
+  const { dataGroup, sceneryGroup, interactiveMeshes, windowMaterial } = buildModularOsmCityMeshes(
     mappedParcels,
     osmMap.buildings,
     usedBuildingIds,
@@ -209,10 +242,14 @@ export function buildRealOsmLivingCity(
 
   const applyTheme = (mode: ThemeMode) => {
     const p = CITY_THEMES[mode];
-    waterMat.color.set(mode === 'night' ? '#071828' : '#0e4a6f');
-    groundMat.color.set(mode === 'night' ? '#131822' : '#4b5563');
-    roadMat.color.set(mode === 'night' ? '#1c2028' : '#334155');
-    parkMat.color.set(mode === 'night' ? '#182b22' : '#2d5a3c');
+    waterMat.color.set(mode === 'night' ? '#071828' : '#1b74a8');
+    groundMat.color.set(mode === 'night' ? '#131822' : '#737d8c');
+    roadMat.color.set(mode === 'night' ? '#1c2028' : '#404854');
+    parkMat.color.set(mode === 'night' ? '#182b22' : '#2f7045');
+    if (windowMaterial) {
+      windowMaterial.color.set(mode === 'night' ? '#ffffff' : '#5b7d9c');
+      windowMaterial.emissiveIntensity = mode === 'night' ? 0.72 : 0.0;
+    }
     void p;
   };
 
