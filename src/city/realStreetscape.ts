@@ -253,7 +253,8 @@ export function buildRealOsmStreetscape(
     }
   }
 
-  if (assets?.ferrariGltf) {
+  const isLowQuality = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('quality') === 'low';
+  if (assets?.ferrariGltf && !isLowQuality) {
     for (const sp of loopSideSpots(45, 5.2, 3)) {
       const clone = assets.ferrariGltf.scene.clone(true);
       const wrapped = normalizeAndScaleGltf(clone, 2.4);
