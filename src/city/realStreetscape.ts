@@ -31,7 +31,7 @@ function normalizeAndScaleGltf(obj: THREE.Object3D, targetHeight: number): THREE
   box.getSize(size);
   box.getCenter(center);
   const h = Math.max(size.y, 0.25);
-  const scale = Math.min(4.0, Math.max(0.05, targetHeight / h));
+  const scale = Math.min(40.0, Math.max(0.05, targetHeight / h));
   obj.scale.setScalar(scale);
   obj.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
   const wrapper = new THREE.Group();
@@ -221,67 +221,108 @@ export function buildRealOsmStreetscape(
     }
   }
 
-  // 5. Poly Haven CC0 Streetscape & Park Props (all 12 loaded glTF models)
+  // 5. Poly Haven CC0 Streetscape, Riverfront Plazas & Landmark Props (all 12 glTFs + building.glb + ferrari.glb)
+  const loopSideSpots = (stride: number, offsetSide: number, maxCount: number) => {
+    const out: { x: number; z: number; yaw: number }[] = [];
+    for (let i = 0; i < pts.length - 1 && out.length < maxCount; i += stride) {
+      const a = pts[i];
+      const b = pts[(i + 1) % pts.length];
+      const dx = b.x - a.x;
+      const dz = b.z - a.z;
+      const len = Math.hypot(dx, dz);
+      if (len < 4) continue;
+      const nx = (-dz / len) * offsetSide;
+      const nz = (dx / len) * offsetSide;
+      out.push({ x: (a.x + b.x) * 0.5 + nx, z: (a.z + b.z) * 0.5 + nz, yaw: Math.atan2(dx, dz) });
+    }
+    return out;
+  };
+
+  if (assets?.buildingGltf) {
+    const landmarkSpots = [
+      { x: -125, z: -95, yaw: 0.3 },
+      { x: 135, z: 110, yaw: -0.4 },
+      { x: -140, z: 210, yaw: 1.1 },
+    ];
+    for (const sp of landmarkSpots) {
+      const clone = assets.buildingGltf.scene.clone(true);
+      const wrapped = normalizeAndScaleGltf(clone, 32);
+      wrapped.position.set(sp.x, 0.02, sp.z);
+      wrapped.rotation.y = sp.yaw;
+      group.add(wrapped);
+    }
+  }
+
+  if (assets?.ferrariGltf) {
+    for (const sp of loopSideSpots(45, 5.2, 3)) {
+      const clone = assets.ferrariGltf.scene.clone(true);
+      const wrapped = normalizeAndScaleGltf(clone, 2.4);
+      wrapped.position.set(sp.x, 0.04, sp.z);
+      wrapped.rotation.y = sp.yaw;
+      group.add(wrapped);
+    }
+  }
+
   const propPlacements: { id: string; targetHeight: number; spots: { x: number; z: number; yaw: number }[] }[] = [
     {
       id: 'tree_small_02',
-      targetHeight: 6.2,
-      spots: safeAnchors.slice(0, 8).map((a, i) => ({ x: a.x + 12, z: a.z + 8, yaw: i * 0.9 })),
+      targetHeight: 9.5,
+      spots: [...safeAnchors.slice(0, 6).map((a, i) => ({ x: a.x + 10, z: a.z + 8, yaw: i * 0.9 })), ...loopSideSpots(18, 9.5, 10)],
     },
     {
       id: 'leipoldtia_schultzei',
-      targetHeight: 1.4,
-      spots: safeAnchors.slice(0, 6).map((a, i) => ({ x: a.x - 6, z: a.z + 5, yaw: i * 1.2 })),
+      targetHeight: 2.2,
+      spots: [...safeAnchors.slice(0, 6).map((a, i) => ({ x: a.x - 6, z: a.z + 5, yaw: i * 1.2 })), ...loopSideSpots(24, -8.5, 8)],
     },
     {
       id: 'namaqualand_boulder_02',
-      targetHeight: 1.8,
-      spots: safeAnchors.slice(0, 5).map((a, i) => ({ x: a.x + 4, z: a.z - 7, yaw: i * 1.5 })),
+      targetHeight: 2.8,
+      spots: [...safeAnchors.slice(0, 6).map((a, i) => ({ x: a.x + 4, z: a.z - 7, yaw: i * 1.5 })), ...loopSideSpots(30, 10.5, 6)],
     },
     {
       id: 'wooden_picnic_table',
-      targetHeight: 1.1,
-      spots: safeAnchors.slice(0, 4).map((a, i) => ({ x: a.x + 16, z: a.z - 4, yaw: i * 0.7 })),
+      targetHeight: 2.0,
+      spots: [...safeAnchors.slice(0, 5).map((a, i) => ({ x: a.x + 14, z: a.z - 4, yaw: i * 0.7 })), ...loopSideSpots(36, -9.5, 4)],
     },
     {
       id: 'outdoor_table_chair_set_01',
-      targetHeight: 1.1,
-      spots: safeAnchors.slice(0, 4).map((a, i) => ({ x: a.x - 14, z: a.z - 6, yaw: i * 1.1 })),
+      targetHeight: 2.0,
+      spots: [...safeAnchors.slice(0, 5).map((a, i) => ({ x: a.x - 14, z: a.z - 6, yaw: i * 1.1 })), ...loopSideSpots(40, 8.0, 4)],
     },
     {
       id: 'round_wooden_table_01',
-      targetHeight: 1.0,
-      spots: safeAnchors.slice(0, 3).map((a, i) => ({ x: a.x + 9, z: a.z + 14, yaw: i * 0.5 })),
+      targetHeight: 1.8,
+      spots: safeAnchors.slice(0, 5).map((a, i) => ({ x: a.x + 9, z: a.z + 14, yaw: i * 0.5 })),
     },
     {
       id: 'CoffeeCart_01',
-      targetHeight: 2.3,
-      spots: safeAnchors.slice(0, 3).map((a, i) => ({ x: a.x - 10, z: a.z + 12, yaw: i * 1.4 })),
+      targetHeight: 3.4,
+      spots: [...safeAnchors.slice(0, 4).map((a, i) => ({ x: a.x - 10, z: a.z + 12, yaw: i * 1.4 })), ...loopSideSpots(48, 7.5, 4)],
     },
     {
       id: 'fire_hydrant',
-      targetHeight: 1.1,
-      spots: lampPositions.filter((_, i) => i % 8 === 0).slice(0, 8).map((lp) => ({ x: lp.x + 1.4, z: lp.z, yaw: lp.yaw })),
+      targetHeight: 1.9,
+      spots: loopSideSpots(16, 6.2, 12),
     },
     {
       id: 'metal_trash_can',
-      targetHeight: 1.1,
-      spots: lampPositions.filter((_, i) => i % 7 === 2).slice(0, 8).map((lp) => ({ x: lp.x - 1.4, z: lp.z, yaw: lp.yaw })),
+      targetHeight: 1.9,
+      spots: loopSideSpots(16, -6.2, 12),
     },
     {
       id: 'security_camera_01',
-      targetHeight: 0.7,
-      spots: signalNodes.slice(0, 6).map((sn) => ({ x: sn.x, z: sn.z, yaw: 0 })),
+      targetHeight: 1.4,
+      spots: signalNodes.slice(0, 8).map((sn) => ({ x: sn.x, z: sn.z, yaw: 0 })),
     },
     {
       id: 'WetFloorSign_01',
-      targetHeight: 0.95,
-      spots: safeAnchors.slice(0, 3).map((a, i) => ({ x: a.x + 2, z: a.z + 2, yaw: i * 0.8 })),
+      targetHeight: 1.7,
+      spots: [...safeAnchors.slice(0, 4).map((a, i) => ({ x: a.x + 2, z: a.z + 2, yaw: i * 0.8 })), ...loopSideSpots(38, 6.8, 4)],
     },
     {
       id: 'covered_car',
-      targetHeight: 1.65,
-      spots: lampPositions.filter((_, i) => i % 11 === 1).slice(0, 5).map((lp) => ({ x: lp.x + 2.5, z: lp.z + 2.5, yaw: lp.yaw })),
+      targetHeight: 2.8,
+      spots: loopSideSpots(28, 5.4, 8),
     },
   ];
 

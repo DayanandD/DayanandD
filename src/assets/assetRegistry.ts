@@ -95,22 +95,20 @@ export async function loadRealisticCityAssets(): Promise<LoadedCityAssets> {
   };
 
   const isLowQuality = new URLSearchParams(window.location.search).get('quality') === 'low';
-  const propIds = isLowQuality
-    ? []
-    : [
-        'tree_small_02',
-        'fire_hydrant',
-        'security_camera_01',
-        'metal_trash_can',
-        'CoffeeCart_01',
-        'covered_car',
-        'leipoldtia_schultzei',
-        'namaqualand_boulder_02',
-        'outdoor_table_chair_set_01',
-        'round_wooden_table_01',
-        'WetFloorSign_01',
-        'wooden_picnic_table',
-      ];
+  const propIds = [
+    ...(isLowQuality ? [] : ['tree_small_02']),
+    'fire_hydrant',
+    'security_camera_01',
+    'metal_trash_can',
+    'CoffeeCart_01',
+    'covered_car',
+    'leipoldtia_schultzei',
+    'namaqualand_boulder_02',
+    'outdoor_table_chair_set_01',
+    'round_wooden_table_01',
+    'WetFloorSign_01',
+    'wooden_picnic_table',
+  ];
 
   const [
     ferrariGltf,
