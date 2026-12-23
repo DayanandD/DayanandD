@@ -99,6 +99,7 @@ export async function loadRealisticCityAssets(): Promise<LoadedCityAssets> {
     ? []
     : [
         'tree_small_02',
+        'dutch_ship_large_02',
         'fire_hydrant',
         'security_camera_01',
         'metal_trash_can',

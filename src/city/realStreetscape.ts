@@ -221,31 +221,68 @@ export function buildRealOsmStreetscape(
     }
   }
 
-  // 5. Poly Haven CC0 Streetscape, Riverfront Plazas & Landmark Props (all 12 glTFs + building.glb + ferrari.glb)
+  // 5. Poly Haven CC0 Streetscape, Gardens, River Ships & Landmark Props
+  // Filter out the Sabarmati River & bridge zone (|x| < 115) for land props
+  const isOnLand = (x: number) => Math.abs(x) >= 115;
+
+  const parkCenters = osmMap.parks
+    .map((pk) => {
+      if (pk.points.length === 0) return null;
+      let sx = 0;
+      let sz = 0;
+      for (const p of pk.points) {
+        sx += p.x;
+        sz += p.z;
+      }
+      return { x: sx / pk.points.length, z: sz / pk.points.length };
+    })
+    .filter((p): p is { x: number; z: number } => p !== null && isOnLand(p.x));
+
+  const gardenAnchors = parkCenters.length > 0 ? parkCenters : safeAnchors.filter((a) => isOnLand(a.x));
+
   const loopSideSpots = (stride: number, offsetSide: number, maxCount: number) => {
     const out: { x: number; z: number; yaw: number }[] = [];
     for (let i = 0; i < pts.length - 1 && out.length < maxCount; i += stride) {
       const a = pts[i];
       const b = pts[(i + 1) % pts.length];
+      const mx = (a.x + b.x) * 0.5;
+      const mz = (a.z + b.z) * 0.5;
+      if (!isOnLand(mx)) continue;
       const dx = b.x - a.x;
       const dz = b.z - a.z;
       const len = Math.hypot(dx, dz);
       if (len < 4) continue;
       const nx = (-dz / len) * offsetSide;
       const nz = (dx / len) * offsetSide;
-      out.push({ x: (a.x + b.x) * 0.5 + nx, z: (a.z + b.z) * 0.5 + nz, yaw: Math.atan2(dx, dz) });
+      if (!isOnLand(mx + nx)) continue;
+      out.push({ x: mx + nx, z: mz + nz, yaw: Math.atan2(dx, dz) });
     }
     return out;
   };
 
+  // Every square & signal node for fire hydrants & metal trash cans (dustbins)
+  const squareAndSignalSpots = [
+    ...signalNodes.filter((sn) => isOnLand(sn.x)).map((sn, i) => ({ x: sn.x, z: sn.z, yaw: i * 0.6 })),
+    ...osmMap.crossings.filter((cr) => isOnLand(cr.x)).slice(0, 12).map((cr, i) => ({ x: cr.x, z: cr.z, yaw: i * 0.8 })),
+    ...loopSideSpots(14, 6.2, 12),
+  ];
+
   if (assets?.buildingGltf) {
     const landmarkSpots = [
-      { x: -125, z: -95, yaw: 0.3 },
-      { x: 135, z: 110, yaw: -0.4 },
-      { x: -140, z: 210, yaw: 1.1 },
+      { x: -195, z: -125, yaw: 0.3 },
+      { x: 205, z: 135, yaw: -0.4 },
+      { x: -210, z: 240, yaw: 1.1 },
     ];
     for (const sp of landmarkSpots) {
       const clone = assets.buildingGltf.scene.clone(true);
+      clone.traverse((child) => {
+        if (child instanceof THREE.Mesh && child.material instanceof THREE.MeshStandardMaterial) {
+          child.material = child.material.clone();
+          child.material.emissiveIntensity = 0.08;
+          child.material.roughness = 0.72;
+          child.material.color.multiplyScalar(0.55);
+        }
+      });
       const wrapped = normalizeAndScaleGltf(clone, 32);
       wrapped.position.set(sp.x, 0.02, sp.z);
       wrapped.rotation.y = sp.yaw;
@@ -264,66 +301,89 @@ export function buildRealOsmStreetscape(
     }
   }
 
-  const propPlacements: { id: string; targetHeight: number; spots: { x: number; z: number; yaw: number }[] }[] = [
+  const propPlacements: { id: string; targetHeight: number; yPos?: number; spots: { x: number; z: number; yaw: number }[] }[] = [
+    {
+      id: 'dutch_ship_large_02',
+      targetHeight: 16.0,
+      yPos: -0.35,
+      spots: [
+        { x: -18, z: -380, yaw: 0.15 },
+        { x: 14, z: -160, yaw: -0.2 },
+        { x: -10, z: 50, yaw: 0.08 },
+        { x: 18, z: 260, yaw: -0.12 },
+        { x: -22, z: 460, yaw: 0.22 },
+      ],
+    },
     {
       id: 'tree_small_02',
-      targetHeight: 9.5,
-      spots: [...safeAnchors.slice(0, 6).map((a, i) => ({ x: a.x + 10, z: a.z + 8, yaw: i * 0.9 })), ...loopSideSpots(18, 9.5, 10)],
+      targetHeight: 10.5,
+      spots: [
+        ...osmMap.trees.filter((t) => isOnLand(t.x)).slice(0, 12).map((t, i) => ({ x: t.x, z: t.z, yaw: i * 0.7 })),
+        ...gardenAnchors.map((a, i) => ({ x: a.x + 8, z: a.z + 6, yaw: i * 0.9 })),
+        ...loopSideSpots(12, 9.5, 18),
+      ],
     },
     {
       id: 'leipoldtia_schultzei',
       targetHeight: 2.2,
-      spots: [...safeAnchors.slice(0, 6).map((a, i) => ({ x: a.x - 6, z: a.z + 5, yaw: i * 1.2 })), ...loopSideSpots(24, -8.5, 8)],
+      spots: [
+        ...gardenAnchors.map((a, i) => ({ x: a.x - 5, z: a.z + 4, yaw: i * 1.2 })),
+        ...loopSideSpots(20, -8.5, 8),
+      ],
     },
     {
       id: 'namaqualand_boulder_02',
       targetHeight: 2.8,
-      spots: [...safeAnchors.slice(0, 6).map((a, i) => ({ x: a.x + 4, z: a.z - 7, yaw: i * 1.5 })), ...loopSideSpots(30, 10.5, 6)],
+      spots: [
+        ...gardenAnchors.map((a, i) => ({ x: a.x + 4, z: a.z - 6, yaw: i * 1.5 })),
+        ...loopSideSpots(28, 10.5, 6),
+      ],
     },
     {
       id: 'wooden_picnic_table',
       targetHeight: 2.0,
-      spots: [...safeAnchors.slice(0, 5).map((a, i) => ({ x: a.x + 14, z: a.z - 4, yaw: i * 0.7 })), ...loopSideSpots(36, -9.5, 4)],
+      spots: gardenAnchors.map((a, i) => ({ x: a.x + 12, z: a.z - 3, yaw: i * 0.7 })),
     },
     {
       id: 'outdoor_table_chair_set_01',
       targetHeight: 2.0,
-      spots: [...safeAnchors.slice(0, 5).map((a, i) => ({ x: a.x - 14, z: a.z - 6, yaw: i * 1.1 })), ...loopSideSpots(40, 8.0, 4)],
+      spots: gardenAnchors.map((a, i) => ({ x: a.x - 11, z: a.z - 5, yaw: i * 1.1 })),
     },
     {
       id: 'round_wooden_table_01',
       targetHeight: 1.8,
-      spots: safeAnchors.slice(0, 5).map((a, i) => ({ x: a.x + 9, z: a.z + 14, yaw: i * 0.5 })),
+      spots: gardenAnchors.map((a, i) => ({ x: a.x + 7, z: a.z + 11, yaw: i * 0.5 })),
     },
     {
       id: 'CoffeeCart_01',
       targetHeight: 3.4,
-      spots: [...safeAnchors.slice(0, 4).map((a, i) => ({ x: a.x - 10, z: a.z + 12, yaw: i * 1.4 })), ...loopSideSpots(48, 7.5, 4)],
+      spots: gardenAnchors.slice(0, 6).map((a, i) => ({ x: a.x - 8, z: a.z + 9, yaw: i * 1.4 })),
     },
     {
       id: 'fire_hydrant',
       targetHeight: 1.9,
-      spots: loopSideSpots(16, 6.2, 12),
+      spots: squareAndSignalSpots.map((s) => ({ x: s.x + 1.5, z: s.z, yaw: s.yaw })),
     },
     {
       id: 'metal_trash_can',
       targetHeight: 1.9,
-      spots: loopSideSpots(16, -6.2, 12),
+      spots: squareAndSignalSpots.map((s) => ({ x: s.x - 1.5, z: s.z, yaw: s.yaw })),
     },
     {
       id: 'security_camera_01',
       targetHeight: 1.4,
+      yPos: 5.3,
       spots: signalNodes.slice(0, 8).map((sn) => ({ x: sn.x, z: sn.z, yaw: 0 })),
     },
     {
       id: 'WetFloorSign_01',
       targetHeight: 1.7,
-      spots: [...safeAnchors.slice(0, 4).map((a, i) => ({ x: a.x + 2, z: a.z + 2, yaw: i * 0.8 })), ...loopSideSpots(38, 6.8, 4)],
+      spots: gardenAnchors.slice(0, 5).map((a, i) => ({ x: a.x + 2, z: a.z + 2, yaw: i * 0.8 })),
     },
     {
       id: 'covered_car',
       targetHeight: 2.8,
-      spots: loopSideSpots(28, 5.4, 8),
+      spots: loopSideSpots(16, 5.4, 14),
     },
   ];
 
@@ -333,7 +393,7 @@ export function buildRealOsmStreetscape(
     for (const spot of cfg.spots) {
       const clone = gltf.scene.clone(true);
       const wrapped = normalizeAndScaleGltf(clone, cfg.targetHeight);
-      wrapped.position.set(spot.x, cfg.id === 'security_camera_01' ? 5.3 : 0.02, spot.z);
+      wrapped.position.set(spot.x, cfg.yPos ?? 0.02, spot.z);
       wrapped.rotation.y = spot.yaw;
       group.add(wrapped);
     }

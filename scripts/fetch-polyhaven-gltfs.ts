@@ -14,6 +14,7 @@ const PROP_IDS = [
   'round_wooden_table_01',
   'WetFloorSign_01',
   'wooden_picnic_table',
+  'dutch_ship_large_02',
 ];
 
 async function downloadFile(url: string, destPath: string): Promise<void> {

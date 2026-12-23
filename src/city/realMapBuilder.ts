@@ -156,15 +156,20 @@ export function buildRealOsmLivingCity(
   root.add(dataGroup);
   sceneryRoot.add(sceneryGroup);
 
-  // 6. Instanced Multi-Tier Trees (OSM nodes + Avenue Planting)
-  const treePositions: { x: number; z: number; scale: number }[] = osmMap.trees.map((t, i) => ({
-    x: t.x,
-    z: t.z,
-    scale: 0.85 + ((i * 19) % 5) * 0.12,
-  }));
+  // 6. Fallback Instanced Trees ONLY when Poly Haven tree_small_02 glTF is not loaded (e.g. quality=low)
+  const hasRealTreeGltf = Boolean(assets?.props?.['tree_small_02']);
+  const treePositions: { x: number; z: number; scale: number }[] = hasRealTreeGltf
+    ? []
+    : osmMap.trees
+        .filter((t) => Math.abs(t.x) >= 115)
+        .map((t, i) => ({
+          x: t.x,
+          z: t.z,
+          scale: 0.85 + ((i * 19) % 5) * 0.12,
+        }));
 
   // Add deterministic avenue trees along major roads when OSM tree nodes are sparse
-  for (let i = 0; i < osmMap.roads.length && treePositions.length < 320; i += 2) {
+  for (let i = 0; !hasRealTreeGltf && i < osmMap.roads.length && treePositions.length < 320; i += 2) {
     const r = osmMap.roads[i];
     if (!r.isDrivable || r.isBridge || r.points.length < 2) continue;
     const a = r.points[0];
@@ -177,7 +182,7 @@ export function buildRealOsmLivingCity(
     const nz = (dx / len) * (r.width * 0.65 + 2.2);
     const mx = (a.x + b.x) * 0.5 + nx;
     const mz = (a.z + b.z) * 0.5 + nz;
-    if (Math.hypot(mx, mz) < 820) {
+    if (Math.hypot(mx, mz) < 820 && Math.abs(mx) >= 115) {
       treePositions.push({ x: mx, z: mz, scale: 0.9 + ((i * 7) % 4) * 0.14 });
     }
   }
